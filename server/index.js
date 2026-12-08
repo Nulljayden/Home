@@ -544,7 +544,7 @@ function seedWelcomeDashboard(ownerId) {
   add('host-stats', 'This server', 9, 2, 3, 4, { refresh: 10 });
 }
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 28417;
 app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
   console.log(`Portico ${VERSION} listening on http://${process.env.HOST || '0.0.0.0'}:${PORT}  (data: ${DATA_DIR})`);
 });

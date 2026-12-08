@@ -1,14 +1,24 @@
+# Portico – self-hosted dashboard
+#
+# Works as-is with `docker compose up -d --build`, or paste it into Portainer (Stacks → Add stack),
+# Dockge, or TrueNAS SCALE (Apps → Discover → ⋮ → Install via YAML).
+# It builds straight from GitHub, so you don't need to clone the repo first.
+
 services:
   portico:
-    build: .
+    build:
+      context: https://github.com/Nulljayden/Home.git#main
+    image: portico:latest
     container_name: portico
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "${PORTICO_PORT:-28417}:28417"   # host:container – change the left number to publish on another port
     volumes:
-      - ./data:/data            # database + your plugins live here – back this up
+      - portico-data:/data               # database + plugins. Swap for a host path to back it up easily, e.g. /mnt/tank/apps/portico:/data
     environment:
       TZ: America/Chicago
+      PORT: 28417
+
       # --- Behind a reverse proxy with HTTPS (Traefik, NPM, Caddy...) ---
       # TRUST_PROXY: "true"
       # COOKIE_SECURE: "true"
@@ -25,3 +35,6 @@ services:
       # --- Optional: trust a forward-auth header instead (Authelia/Authentik proxy outpost) ---
       # AUTH_PROXY_HEADER: Remote-User
       # AUTH_PROXY_TRUSTED: 172.18.0.5   # IP of your reverse proxy – strongly recommended
+
+volumes:
+  portico-data:

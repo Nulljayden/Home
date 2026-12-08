@@ -16,15 +16,17 @@ A homelab start page in the spirit of Homarr, Dashy, Homepage and Home Assistant
 
 ## Quick start (Docker)
 
-```bash
-git clone <this repo> portico && cd portico
-docker compose up -d --build
-```
+The included [`docker-compose.yml`](docker-compose.yml) builds straight from this GitHub repo, so you can use it on its own:
 
-Open `http://<host>:3000`. The first visit asks you to create the admin account.
+- **Command line:** `docker compose up -d --build` in a folder containing the file
+- **Portainer / Dockge:** Stacks → Add stack → paste the file
+- **TrueNAS SCALE:** Apps → Discover Apps → ⋮ → Install via YAML → paste the file
+
+Open `http://<host>:28417`. The first visit asks you to create the admin account.
 A starter "Home" dashboard is created for you.
 
-**Back up `./data`.** It holds the database (`portico.db`) and your plugins.
+To publish on a different port, change the left side of `"28417:28417"` (or set `PORTICO_PORT`).
+**Back up the `/data` volume.** It holds the database (`portico.db`) and your plugins. To keep it in a normal folder, replace `portico-data:/data` with a host path, e.g. `/mnt/tank/apps/portico:/data`. The container fixes the folder's permissions on start.
 
 ### Without Docker
 
@@ -32,7 +34,7 @@ Requires Node.js 22.13 or newer.
 
 ```bash
 npm ci --omit=dev
-npm start            # DATA_DIR=./data PORT=3000 by default
+npm start            # DATA_DIR=./data PORT=28417 by default
 ```
 
 ---
@@ -128,7 +130,7 @@ Then set the environment variables:
 
 SSO users are matched to existing Portico accounts by **username**. Only point Portico at an IdP you control.
 
-**Forward-auth alternative:** if Authelia or Authentik's proxy outpost already protects Portico, set `AUTH_PROXY_HEADER=Remote-User`. Portico then trusts that header. **Also set `AUTH_PROXY_TRUSTED` to your proxy's IP.** Otherwise anyone who can reach port 3000 directly could fake the header.
+**Forward-auth alternative:** if Authelia or Authentik's proxy outpost already protects Portico, set `AUTH_PROXY_HEADER=Remote-User`. Portico then trusts that header. **Also set `AUTH_PROXY_TRUSTED` to your proxy's IP.** Otherwise anyone who can reach port 28417 directly could fake the header.
 
 ### 2. Pulling SSO applications into the app launcher
 
@@ -146,7 +148,7 @@ You can also use **Manual list** sources, with *Visible to groups* to show diffe
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `3000` | Listen port |
+| `PORT` | `28417` | Listen port |
 | `HOST` | `0.0.0.0` | Listen address |
 | `DATA_DIR` | `./data` (`/data` in Docker) | Database and plugins |
 | `TRUST_PROXY` | – | `true` behind a reverse proxy, so client IPs and https detection work |
