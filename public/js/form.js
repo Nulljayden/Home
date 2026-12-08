@@ -171,7 +171,13 @@ function control(f, v, opts) {
   }
   // text, url, email, default
   const i = h('input', { type: ['url', 'email'].includes(t) ? 'text' : 'text', inputmode: t === 'url' ? 'url' : undefined, placeholder: f.placeholder || '', value: v ?? '' });
-  return { el: i, get: () => i.value.trim(), set: (x) => (i.value = x ?? '') };
+  const get = () => {
+    const x = i.value.trim();
+    // Add http:// to a bare host like "nas.local:5000" so links and requests work.
+    return t === 'url' && x && !/^[a-z][a-z0-9+.-]*:\/\//i.test(x) && !x.startsWith('/') && /^[\w.-]+(:\d+)?(\/|$)/.test(x) ? 'http://' + x : x;
+  };
+  if (t === 'url') i.addEventListener('blur', () => (i.value = get()));
+  return { el: i, get, set: (x) => (i.value = x ?? '') };
 }
 
 // Flatten a JSON value into [path, preview] rows – powers the "Test" button's path picker.

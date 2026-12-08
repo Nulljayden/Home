@@ -12,6 +12,7 @@ const socketAgent = (socketPath) => {
 //   opts: method, headers, body, insecure (ignore TLS errors), timeout (ms), socketPath (unix socket, e.g. Docker)
 export async function request(url, { method = 'GET', headers = {}, body, insecure = false, timeout = 10000, socketPath, stream = false } = {}) {
   let u;
+  if (typeof url === 'string' && /^[\w.-]+(:\d+)?(\/|$)/.test(url.trim())) url = 'http://' + url.trim(); // bare host:port
   try {
     u = new URL(url);
   } catch {

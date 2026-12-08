@@ -32,6 +32,14 @@ export function iconUrl(spec) {
   }
   return null;
 }
+// "nas.local:5000" or "192.168.1.5" typed without http:// would otherwise open as a page inside Portico ("Cannot GET /…").
+export function linkUrl(u) {
+  const s = String(u ?? '').trim();
+  if (!s || s.startsWith('/') || s.startsWith('#') || s.includes('://')) return s;
+  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s)) return s; // mailto:, tel:, ...
+  return 'http://' + s;
+}
+
 export function icon(spec, fallback) {
   const url = iconUrl(spec);
   if (url) {

@@ -12,6 +12,7 @@ import {
 import { levelFor, atLeast, userGroupIds, RANK } from './perms.js';
 import { getWidgetData, clearWidgetCache, testWidget, runAction, runStream } from './widgetdata.js';
 import { getAppsForUser, clearAppCache, testSource } from './apps.js';
+import * as updater from './updater.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 await loadRegistry();
@@ -44,7 +45,8 @@ app.get('/api/session', (req, res) => {
     user: auth.publicUser(req.user),
     setupRequired: !q.get('SELECT 1 FROM users LIMIT 1'),
     oidc: { enabled: oidc.enabled, label: oidc.label },
-    site: { title: site.siteTitle, defaultTheme: site.defaultTheme, publicDashboardId: site.publicDashboardId },
+    site: { title: site.siteTitle, defaultTheme: site.defaultTheme, publicDashboardId: publicHomeId(site) },
+    updateAvailable: req.user?.role === 'admin' ? !!updater.cachedCheck()?.available : undefined,
   });
 });
 
@@ -219,7 +221,13 @@ app.put('/api/settings', requireAdmin, (req, res) => {
   const b = req.body;
   if (b.siteTitle !== undefined) setSetting('siteTitle', str(b.siteTitle, 80));
   if (b.defaultTheme !== undefined) setSetting('defaultTheme', obj(b.defaultTheme));
-  if (b.publicDashboardId !== undefined) setSetting('publicDashboardId', b.publicDashboardId ? Number(b.publicDashboardId) : null);
+  if (b.publicDashboardId !== undefined) {
+    const id = b.publicDashboardId ? Number(b.publicDashboardId) : null;
+    if (id && !q.get('SELECT 1 FROM dashboards WHERE id = ?', id)) fail(400, 'That dashboard does not exist');
+    setSetting('publicDashboardId', id);
+    // The public home page has to be viewable without signing in, so share it publicly (view only).
+    if (id) q.run("INSERT OR REPLACE INTO dashboard_shares(dashboard_id, principal_type, principal_id, level) VALUES(?, 'public', 0, 'view')", id);
+  }
   res.json(getSettings());
 });
 
@@ -537,6 +545,51 @@ app.post('/api/app-sources/test', requireAdmin, a(async (req, res) => {
   res.json(await testSource(t, mergeSecrets(obj(req.body.config), J(existing?.config), t.schema), req.user));
 }));
 
+// ---------------------------------------------------------------- updates (Admin → Updates)
+const updateInfo = () => ({
+  enabled: updater.updatesEnabled, canRestart: updater.underLauncher, repo: updater.REPO, branch: updater.BRANCH,
+  installed: updater.installed(), check: updater.cachedCheck(), status: updater.getStatus(),
+});
+app.get('/api/admin/update', requireAdmin, (req, res) => res.json(updateInfo()));
+app.post('/api/admin/update/check', requireAdmin, a(async (req, res) => {
+  if (!updater.updatesEnabled) fail(400, 'Updates are turned off (PORTICO_UPDATES=off)');
+  try {
+    await updater.check();
+  } catch (e) {
+    fail(502, e.message);
+  }
+  res.json(updateInfo());
+}));
+app.post('/api/admin/update/install', requireAdmin, (req, res) => {
+  try {
+    updater.startUpdate();
+  } catch (e) {
+    fail(400, e.message);
+  }
+  res.json(updateInfo());
+});
+app.post('/api/admin/update/rollback', requireAdmin, (req, res) => {
+  if (!updater.installed().canRollBack) fail(400, 'There is no earlier version to go back to');
+  try {
+    updater.rollBack();
+  } catch (e) {
+    fail(400, e.message);
+  }
+  res.json({ ok: true });
+});
+
+// The public home page, if one is set and it's still shared publicly (it could have been unshared or deleted since).
+function publicHomeId(site = getSettings()) {
+  const id = site.publicDashboardId;
+  return id && q.get("SELECT 1 FROM dashboard_shares WHERE dashboard_id = ? AND principal_type = 'public'", id) ? id : null;
+}
+
+// Earlier versions let you pick a public home page without sharing it, which left visitors on "Loading…".
+{
+  const id = getSettings().publicDashboardId;
+  if (id && q.get('SELECT 1 FROM dashboards WHERE id = ?', id)) q.run("INSERT OR IGNORE INTO dashboard_shares(dashboard_id, principal_type, principal_id, level) VALUES(?, 'public', 0, 'view')", id);
+}
+
 // ---------------------------------------------------------------- static frontend & errors
 app.use(express.static(path.join(ROOT, 'public'), { index: 'index.html', setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
@@ -576,5 +629,6 @@ function seedWelcomeDashboard(ownerId) {
 
 const PORT = Number(process.env.PORT) || 28417;
 app.listen(PORT, process.env.HOST || '0.0.0.0', () => {
+  updater.startAutoCheck();
   console.log(`Portico ${VERSION} listening on http://${process.env.HOST || '0.0.0.0'}:${PORT}  (data: ${DATA_DIR})`);
 });

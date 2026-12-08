@@ -1,5 +1,5 @@
 import { get, post, put, del } from './api.js';
-import { h, icon, fmt, meter, sparkline, toast, modal, confirmDialog, popover, closePopover, download } from './ui.js';
+import { h, icon, linkUrl, fmt, meter, sparkline, toast, modal, confirmDialog, popover, closePopover, download } from './ui.js';
 import { buildForm, flattenPaths } from './form.js';
 import { PRESETS, resolveTheme, applyTheme, themeSchema } from './theme.js';
 import { attachGrid, place, findSpot } from './grid.js';
@@ -43,6 +43,11 @@ async function boot() {
   route();
 }
 
+// Never leave the page stuck on "Loading…" if something goes wrong while drawing a page.
+window.addEventListener('unhandledrejection', (e) => {
+  if (document.querySelector('#app > .boot')) $app.replaceChildren(h('div', { class: 'boot' }, `Something went wrong: ${e.reason?.message || e.reason}. `, h('a', { href: '#/login' }, 'Sign in')));
+});
+
 async function refreshSession() {
   state.session = await get('/session');
 }
@@ -60,9 +65,9 @@ async function route() {
 
   if (!user()) {
     const pub = site().publicDashboardId;
-    if (pub && (!parts.length || (parts[0] === 'd' && Number(parts[1]) === pub))) return showDashboard(pub);
-    if (parts[0] === 'd') {
-      try { return await showDashboard(Number(parts[1])); } catch { /* fall through to login */ }
+    const target = parts[0] === 'd' ? Number(parts[1]) : !parts.length ? pub : null;
+    if (target) {
+      try { return await showDashboard(target); } catch { /* not public: fall through to the sign-in page */ }
     }
     return renderLogin();
   }
@@ -115,6 +120,7 @@ function openUserMenu(anchor) {
     h('a', { class: 'menu-item', href: '#/me', onclick: closePopover }, '👤 Profile & theme'),
     canCreate() ? h('button', { class: 'menu-item', onclick: () => { closePopover(); importDashboard(); } }, '📥 Import dashboard') : null,
     u.role === 'admin' ? h('a', { class: 'menu-item', href: '#/admin/users', onclick: closePopover }, '🛡️ Admin') : null,
+    u.role === 'admin' && state.session.updateAvailable ? h('a', { class: 'menu-item', href: '#/admin/updates', onclick: closePopover }, '⬆️ Update available') : null,
     h('div', { class: 'menu-sep' }),
     h('button', { class: 'menu-item', onclick: async () => { await post('/logout'); await refreshSession(); location.hash = '#/login'; route(); } }, '🚪 Sign out'),
     h('div', { class: 'menu-head small' }, `Portico v${state.session.version}`)));
@@ -146,7 +152,7 @@ async function openLauncher(anchor) {
       ...(!appsCache.apps.length ? [h('div', { class: 'muted small' }, user().role === 'admin' ? 'No apps yet. Add an app source in Admin → App sources (e.g. Authentik).' : 'No apps have been made available to you.')] : []),
       ...[...groups].map(([cat, list]) => h('div', {},
         groups.size > 1 ? h('div', { class: 'al-cat' }, cat) : null,
-        h('div', { class: 'al-grid' }, list.map((a) => h('a', { class: 'al-app', href: a.url, target: '_blank', rel: 'noopener', title: a.description || a.name },
+        h('div', { class: 'al-grid' }, list.map((a) => h('a', { class: 'al-app', href: linkUrl(a.url), target: '_blank', rel: 'noopener', title: a.description || a.name },
           h('span', { class: 'al-icon' }, icon(a.icon || a.name)), h('span', { class: 'al-name' }, a.name)))))),
       ...appsCache.errors.map((e) => h('div', { class: 'widget-error small' }, `${e.source}: ${e.error}`)),
     );

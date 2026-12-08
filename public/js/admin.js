@@ -4,7 +4,7 @@ import { h, icon, toast, modal, confirmDialog } from './ui.js';
 import { buildForm } from './form.js';
 import { themeSchema, applyTheme, resolveTheme } from './theme.js';
 
-const TABS = [['users', '👤 Users'], ['groups', '👥 Groups'], ['apps', '🧭 App sources'], ['site', '🌐 Site']];
+const TABS = [['users', '👤 Users'], ['groups', '👥 Groups'], ['apps', '🧭 App sources'], ['site', '🌐 Site'], ['updates', '⬆️ Updates']];
 const ROLE_OPTS = [['user', 'User – can create & share dashboards'], ['viewer', 'Viewer – read-only'], ['admin', 'Admin – full control']];
 
 export async function renderAdmin(root, tab, ctx) {
@@ -19,6 +19,7 @@ export async function renderAdmin(root, tab, ctx) {
     else if (tab === 'groups') await groupsTab(body);
     else if (tab === 'apps') await appsTab(body);
     else if (tab === 'site') await siteTab(body, ctx);
+    else if (tab === 'updates') await updatesTab(body, ctx);
   } catch (e) {
     body.append(h('div', { class: 'widget-error' }, e.message));
   }
@@ -178,7 +179,7 @@ async function siteTab(root, ctx) {
     { key: 'siteTitle', label: 'Site name', type: 'text' },
     { key: 'publicDashboardId', label: 'Public home page (shown to visitors who are not signed in)', type: 'select',
       options: [['', 'None – show the sign-in page'], ...dashboards.map((d) => [String(d.id), d.name])],
-      help: 'The dashboard must also be shared as “Public” from its Share dialog.' },
+      help: 'Saving shares that dashboard as “Public” (view only). Remove the public share from its Share dialog to hide it again.' },
   ], { ...settings, publicDashboardId: String(settings.publicDashboardId || '') });
   const theme = buildForm(themeSchema, settings.defaultTheme || {});
   const preview = () => applyTheme(resolveTheme(theme.read()));
@@ -200,4 +201,100 @@ async function siteTab(root, ctx) {
     h('div', { class: 'panel' }, h('p', { class: 'muted small', style: { marginTop: 0 } }, 'Add your own by dropping a folder into data/plugins/widgets/ and restarting – see README.'),
       h('div', { class: 'chips' }, ctx.types.map((t) => h('span', { class: 'badge', title: t.description }, `${t.icon} ${t.name}`)))),
   );
+}
+
+// ------------------------------------------------------------------ updates
+const short = (sha) => (sha ? sha.slice(0, 7) : '');
+const when = (d) => (d ? new Date(d).toLocaleString() : '');
+
+async function updatesTab(root, ctx) {
+  let info = await get('/admin/update');
+  let timer = null;
+  const box = h('div', { class: 'card', style: { padding: '1rem', maxWidth: '760px' } });
+  root.append(box);
+
+  const draw = () => {
+    const i = info.installed;
+    const c = info.check;
+    const st = info.status;
+    const busy = ['downloading', 'installing', 'restarting'].includes(st.state);
+    const btn = (label, cls, fn, disabled) => h('button', { class: `btn ${cls || ''}`, type: 'button', disabled: !!disabled, onclick: fn }, label);
+    box.replaceChildren(h('div', {},
+      h('h3', { style: { marginTop: 0 } }, 'Updates'),
+      !info.enabled ? h('div', { class: 'widget-error' }, 'In-app updates are turned off on this server (PORTICO_UPDATES=off).') : null,
+      info.enabled && !info.canRestart ? h('div', { class: 'widget-error' }, 'Portico was started without its launcher, so it can’t update itself. Rebuild it with the latest Dockerfile / docker-compose.yml once (or run “npm start”), and updates will work from here after that.') : null,
+      h('table', { class: 'kv-table' },
+        h('tr', {}, h('td', { class: 'muted' }, 'Installed'), h('td', {}, h('b', {}, `v${i.version}`), i.sha ? ` · ${short(i.sha)}` : '', i.source === 'image' ? h('span', { class: 'muted' }, ' · built into the Docker image') : h('span', { class: 'muted' }, ` · updated ${when(i.installedAt)}`))),
+        i.message ? h('tr', {}, h('td', {}, ''), h('td', { class: 'small muted' }, i.message)) : null,
+        h('tr', {}, h('td', { class: 'muted' }, 'Source'), h('td', {}, h('a', { href: `https://github.com/${info.repo}/commits/${info.branch}`, target: '_blank', rel: 'noopener' }, `${info.repo} · ${info.branch}`))),
+        c ? h('tr', {}, h('td', { class: 'muted' }, 'Latest'), h('td', {}, h('b', {}, c.latest.version ? `v${c.latest.version}` : ''), ` · ${short(c.latest.sha)} · ${when(c.latest.date)}`, h('div', { class: 'small muted' }, c.latest.message))) : null,
+        c ? h('tr', {}, h('td', { class: 'muted' }, 'Status'), h('td', {}, c.available ? h('b', { style: { color: 'var(--accent)' } }, '⬆️ An update is available') : c.exactMatch ? '✓ Up to date' : '✓ No newer version found', h('span', { class: 'small muted' }, ` · checked ${when(c.checkedAt)}`))) : null),
+      c?.commits?.length ? h('details', { open: c.available, style: { margin: '.6rem 0' } },
+        h('summary', {}, c.exactMatch ? `What’s new (${c.commits.length} change${c.commits.length === 1 ? '' : 's'})` : 'Recent changes'),
+        h('ul', { class: 'small', style: { margin: '.4rem 0', paddingLeft: '1.2rem' } }, c.commits.map((x) => h('li', {}, h('code', {}, x.sha), ' ', x.message)))) : null,
+      h('div', { style: { display: 'flex', gap: '.5rem', flexWrap: 'wrap', marginTop: '.8rem' } },
+        btn('🔄 Check for updates', '', async () => {
+          try { info = await post('/admin/update/check'); draw(); } catch (e) { toast(e.message, 'error'); }
+        }, busy || !info.enabled),
+        btn(c?.available ? '⬆️ Update & restart' : '⬆️ Install latest & restart', 'primary', async () => {
+          if (!(await confirmDialog('Download the latest version from GitHub, install it and restart Portico? Everyone will be disconnected for a few seconds. Your dashboards and settings are kept.', { okLabel: 'Update' }))) return;
+          try { info = await post('/admin/update/install'); draw(); poll(); } catch (e) { toast(e.message, 'error'); }
+        }, busy || !info.enabled || !info.canRestart),
+        i.canRollBack ? btn('↩️ Roll back', '', async () => {
+          if (!(await confirmDialog(`Go back to ${i.rollBackTo} and restart?`, { okLabel: 'Roll back' }))) return;
+          try { await post('/admin/update/rollback'); info.status = { state: 'restarting', log: ['Rolling back…'] }; draw(); waitForRestart(); } catch (e) { toast(e.message, 'error'); }
+        }, busy || !info.canRestart) : null),
+      i.lastError ? h('div', { class: 'widget-error', style: { marginTop: '.8rem' } }, `The last update failed to start and was rolled back automatically: ${i.lastError}`) : null,
+      st.state !== 'idle' ? h('div', { style: { marginTop: '.8rem' } },
+        h('div', {}, st.state === 'error' ? h('b', { style: { color: 'var(--danger, #e5484d)' } }, '✗ Update failed – nothing was changed') : h('b', {}, busy ? `⏳ ${st.step || st.state}` : st.step)),
+        st.log?.length ? h('pre', { class: 'small', style: { maxHeight: '220px', overflow: 'auto', whiteSpace: 'pre-wrap', background: 'color-mix(in srgb, var(--text) 6%, transparent)', padding: '.6rem', borderRadius: '8px' } }, (st.log || []).join('\n') + (st.error ? `\n${st.error}` : '')) : null) : null,
+      h('p', { class: 'small muted', style: { marginTop: '1rem' } },
+        'Updates download the code from GitHub into the data folder and restart Portico in place – no Docker access needed. ',
+        'If a new version fails to start, the previous one is put back automatically. Rebuilding or re-pulling the Docker image always takes priority over in-app updates.'),
+    ));
+  };
+
+  const poll = () => {
+    clearInterval(timer);
+    timer = setInterval(async () => {
+      if (!root.isConnected) return clearInterval(timer);
+      try {
+        info = await get('/admin/update');
+        draw();
+        if (info.status.state === 'restarting') { clearInterval(timer); waitForRestart(); }
+        if (info.status.state === 'error' || info.status.state === 'idle') clearInterval(timer);
+      } catch {
+        clearInterval(timer);
+        waitForRestart();
+      }
+    }, 1000);
+  };
+
+  // The server goes away for a few seconds; wait for it to answer again, then reload the page with the new code.
+  const waitForRestart = () => {
+    const started = Date.now();
+    let sawDown = false;
+    const t = setInterval(async () => {
+      try {
+        const r = await fetch('/api/session', { cache: 'no-store' });
+        if (r.ok && (sawDown || Date.now() - started > 15000)) {
+          clearInterval(t);
+          toast('Portico restarted – reloading…', 'ok');
+          setTimeout(() => location.reload(), 600);
+        }
+      } catch {
+        sawDown = true;
+      }
+      if (Date.now() - started > 180000) {
+        clearInterval(t);
+        toast('Portico hasn’t come back after 3 minutes – check the container logs', 'error');
+      }
+    }, 1500);
+  };
+
+  draw();
+  if (['downloading', 'installing'].includes(info.status.state)) poll();
+  if (info.enabled && !info.check) {
+    try { info = await post('/admin/update/check'); draw(); } catch (e) { toast(`Update check failed: ${e.message}`, 'error'); }
+  }
 }

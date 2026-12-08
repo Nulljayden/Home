@@ -1,3 +1,4 @@
+import { linkUrl } from '/js/ui.js';
 export function render(el, { config, data, h, icon }) {
   if (!data) return;
   if (!data.signedIn) return el.append(h('div', { class: 'empty-hint' }, 'Sign in to see your apps.'));
@@ -12,7 +13,7 @@ export function render(el, { config, data, h, icon }) {
     if (name) el.append(h('div', { class: 'al-cat' }, name));
     el.append(
       h('div', { class: 'al-grid' }, apps.map((a) =>
-        h('a', { class: 'al-app', href: a.url, target: config.newTab !== false ? '_blank' : '_self', rel: 'noopener', title: a.description || a.name },
+        h('a', { class: 'al-app', href: linkUrl(a.url), target: config.newTab !== false ? '_blank' : '_self', rel: 'noopener', title: a.description || a.name },
           h('span', { class: 'al-icon' }, icon(a.icon || a.name)),
           h('span', { class: 'al-name' }, a.name),
           config.showDescription && a.description ? h('span', { class: 'al-desc' }, a.description) : null,

@@ -238,3 +238,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .type-card .tc { font-size: .7rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-top: auto; }
 .picker .type-grid { max-height: 60vh; overflow: auto; padding-right: .2rem; }
 .editor-title img { width: 1.3rem; height: 1.3rem; vertical-align: -0.2rem; object-fit: contain; }
+
+/* ---- admin: updates */
+.card { background: var(--card, color-mix(in srgb, var(--text) 4%, transparent)); border: 1px solid var(--border); border-radius: 12px; }
+.kv-table { border-collapse: collapse; width: 100%; }
+.kv-table td { padding: .3rem .6rem .3rem 0; vertical-align: top; }
+.kv-table td:first-child { width: 6.5rem; white-space: nowrap; }

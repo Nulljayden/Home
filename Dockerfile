@@ -15,4 +15,5 @@ VOLUME /data
 EXPOSE 28417
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://127.0.0.1:${PORT}/api/session >/dev/null || exit 1
 ENTRYPOINT ["docker-entrypoint.sh"]
-CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.js"]
+# The launcher runs the app and restarts it in place after an update from Admin → Updates.
+CMD ["node", "server/launcher.js"]

@@ -40,6 +40,18 @@ npm ci --omit=dev
 npm start            # DATA_DIR=./data PORT=28417 by default
 ```
 
+### Updating
+
+**From the app (easiest):** avatar menu → **🛡️ Admin → ⬆️ Updates** → **Update & restart**. Portico downloads the latest code from GitHub, installs it into the data folder and restarts itself in a few seconds. It needs no Docker socket and doesn't recreate the container. Admins see **⬆️ Update available** in the avatar menu when there's something new (checked every 6 hours).
+
+- Your dashboards, users and settings are kept. Database changes are applied automatically.
+- If a new version fails to start, Portico puts the previous one back by itself and shows the error on the Updates page. **↩️ Roll back** does the same by hand.
+- **Rebuilding or re-pulling the Docker image always wins** over in-app updates, so `docker compose build` still works as before.
+- Containers built before v0.2.0 need **one** normal rebuild to get the Updates page: `docker compose build --no-cache && docker compose up -d`.
+- To turn in-app updates off, set `PORTICO_UPDATES=off`. To update from a fork, set `PORTICO_UPDATE_REPO=you/your-fork` (and optionally `PORTICO_UPDATE_BRANCH`).
+
+**By rebuilding the image:** `docker compose build --no-cache --pull && docker compose up -d`. In Portainer, use **Update the stack** with *Re-pull image* on.
+
 ---
 
 ## Using it
@@ -209,6 +221,8 @@ You can also use **Manual list** sources, with *Visible to groups* to show diffe
 | `DATA_DIR` | `./data` (`/data` in Docker) | Database and plugins |
 | `TRUST_PROXY` | – | `true` behind a reverse proxy, so client IPs and https detection work |
 | `COOKIE_SECURE` | – | `true` when served over HTTPS |
+| `PORTICO_UPDATES` | on | `off` hides in-app updates |
+| `PORTICO_UPDATE_REPO` / `PORTICO_UPDATE_BRANCH` | `Nulljayden/Home` / `main` | where in-app updates come from |
 
 ---
 
@@ -326,7 +340,7 @@ export default {
 ## Project layout
 
 ```
-server/        Express API, auth, OIDC, permissions, SQLite (node:sqlite)
+server/        Express API, auth, OIDC, permissions, SQLite (node:sqlite); launcher.js + updater.js = in-app updates
 widgets/       built-in widget plugins (index.js = server, client.js = browser)
 integrations/  the integration catalog (one file per category)
 appsources/    built-in app-launcher sources (authentik, manual, json-feed)
