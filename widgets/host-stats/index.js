@@ -19,6 +19,7 @@ function cpuPercent() {
 export default {
   type: 'host-stats',
   name: 'Server Resources',
+  category: 'Monitoring',
   icon: '🖥️',
   description: 'CPU, memory, disk and uptime of the server Portico runs on.',
   defaultSize: { w: 3, h: 3 },

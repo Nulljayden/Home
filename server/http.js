@@ -2,8 +2,15 @@
 import { Agent, fetch } from 'undici';
 
 const insecureAgent = new Agent({ connect: { rejectUnauthorized: false } });
+const socketAgents = new Map();
+const socketAgent = (socketPath) => {
+  if (!socketAgents.has(socketPath)) socketAgents.set(socketPath, new Agent({ connect: { socketPath } }));
+  return socketAgents.get(socketPath);
+};
 
-export async function request(url, { method = 'GET', headers = {}, body, insecure = false, timeout = 10000 } = {}) {
+// request(url, opts) → { ok, status, ms, text, json, headers, cookies }
+//   opts: method, headers, body, insecure (ignore TLS errors), timeout (ms), socketPath (unix socket, e.g. Docker)
+export async function request(url, { method = 'GET', headers = {}, body, insecure = false, timeout = 10000, socketPath, stream = false } = {}) {
   let u;
   try {
     u = new URL(url);
@@ -18,22 +25,26 @@ export async function request(url, { method = 'GET', headers = {}, body, insecur
       method,
       headers: { 'User-Agent': 'Portico-Dashboard', Accept: 'application/json, */*', ...headers },
       body,
-      signal: AbortSignal.timeout(timeout),
-      dispatcher: insecure ? insecureAgent : undefined,
+      signal: stream ? undefined : AbortSignal.timeout(timeout),
+      dispatcher: socketPath ? socketAgent(socketPath) : insecure ? insecureAgent : undefined,
       redirect: 'follow',
     });
   } catch (e) {
     const cause = e.cause?.code || e.cause?.message || e.message;
     throw new Error(e.name === 'TimeoutError' ? `Timed out after ${timeout / 1000}s` : `Request failed: ${cause}`);
   }
+  if (stream) return { ok: res.ok, status: res.status, headers: res.headers, body: res.body };
   const text = await res.text();
   const ms = Math.round(performance.now() - start);
   let json;
   try {
     json = JSON.parse(text);
   } catch {}
-  return { ok: res.ok, status: res.status, ms, text, json };
+  return { ok: res.ok, status: res.status, ms, text, json, headers: res.headers, cookies: res.headers.getSetCookie?.() || [] };
 }
+
+// Turns Set-Cookie headers into a Cookie request header.
+export const cookieHeader = (setCookies = []) => setCookies.map((c) => c.split(';')[0]).join('; ');
 
 // Simple up/down check. Anything that answers with < 500 counts as "up" (401/403 = alive behind auth).
 export async function ping(url, { insecure = false, timeout = 8000 } = {}) {
@@ -93,6 +104,7 @@ function walk(cur, parts) {
       case '$min': return walk(Math.min(...nums()), rest);
       case '$max': return walk(Math.max(...nums()), rest);
       case '$first': return walk(cur[0], rest);
+      case '$truthy': return walk(cur.filter(Boolean).length, rest);
       case '$last': return walk(cur[cur.length - 1], rest);
     }
   }

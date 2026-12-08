@@ -2,6 +2,7 @@
 export default {
   type: 'weather',
   name: 'Weather',
+  category: 'Basics',
   icon: '⛅',
   description: 'Current conditions and a short forecast (Open-Meteo, no API key needed).',
   defaultSize: { w: 3, h: 3 },

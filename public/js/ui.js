@@ -75,6 +75,14 @@ export const fmt = {
     let out;
     switch (format) {
       case 'bytes': out = fmt.bytes(Number(v), decimals); break;
+      case 'speed': out = fmt.bytes(Number(v), decimals) + '/s'; break;
+      case 'bitrate': {
+        let n = Number(v), i = 0;
+        const u = ['bps', 'Kbps', 'Mbps', 'Gbps', 'Tbps'];
+        while (Math.abs(n) >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+        out = `${fmt.number(n, decimals ?? (i === 0 || n >= 100 ? 0 : 1))} ${u[i]}`;
+        break;
+      }
       case 'percent': out = fmt.number(Number(v), decimals ?? 1) + '%'; break;
       case 'ratio': out = fmt.number(Number(v) * 100, decimals ?? 1) + '%'; break;
       case 'duration': out = fmt.duration(Number(v)); break;

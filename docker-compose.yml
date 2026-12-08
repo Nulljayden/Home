@@ -15,6 +15,8 @@ services:
       - "${PORTICO_PORT:-28417}:28417"   # host:container – change the left number to publish on another port
     volumes:
       - portico-data:/data               # database + plugins. Swap for a host path to back it up easily, e.g. /mnt/tank/apps/portico:/data
+      # - /var/run/docker.sock:/var/run/docker.sock   # uncomment for the Docker containers widget (start/stop/restart)
+    # network_mode: host                  # uncomment for Wake-on-LAN (then remove the ports: section above)
     environment:
       TZ: America/Chicago
       PORT: 28417

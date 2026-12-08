@@ -1,0 +1,6 @@
+.cal-day { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; opacity: .6; margin: .5rem 0 .2rem; }
+.cal-day:first-child { margin-top: 0; }
+.cal-ev { display: flex; align-items: center; gap: .5rem; padding: .2rem 0; }
+.cal-dot { width: .55rem; height: .55rem; border-radius: 50%; flex: none; }
+.cal-time { font-size: .8rem; opacity: .7; min-width: 4.2rem; font-variant-numeric: tabular-nums; }
+.cal-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

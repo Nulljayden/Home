@@ -60,3 +60,13 @@ export async function testWidget(type, config, user) {
     return { ok: false, error: e.message || String(e) };
   }
 }
+
+export async function runAction(widget, type, user, { action, item, value }) {
+  const config = J(widget.config);
+  return type.action(config, { ...ctxBase, user, widget, action, item, value });
+}
+
+export async function runStream(widget, type, req, res) {
+  const config = J(widget.config);
+  return type.stream(config, { ...ctxBase, req, res, widget });
+}

@@ -1,6 +1,7 @@
 export default {
   type: 'iframe',
   name: 'Embed (iframe)',
+  category: 'Basics',
   icon: '🪟',
   description: 'Embed another web page, e.g. a Grafana panel or camera stream. The site must allow embedding.',
   defaultSize: { w: 6, h: 4 },

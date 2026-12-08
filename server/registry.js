@@ -9,6 +9,7 @@ import { DATA_DIR } from './db.js';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const widgetTypes = new Map();
 export const appSourceTypes = new Map();
+export const integrations = new Map(); // catalog entries used by the "integration" widget
 export const MASK = '__portico_secret__';
 
 const subdirs = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(d, e.name)) : []);
@@ -37,21 +38,52 @@ export async function loadRegistry() {
       console.error(`[appsources] failed to load ${file}: ${e.message}`);
     }
   }
-  console.log(`Loaded ${widgetTypes.size} widget types, ${appSourceTypes.size} app source types`);
+  for (const file of [...jsFiles(path.join(ROOT, 'integrations')), ...jsFiles(path.join(DATA_DIR, 'plugins', 'integrations'))]) {
+    try {
+      const list = (await import(pathToFileURL(file))).default;
+      for (const entry of Array.isArray(list) ? list : [list]) {
+        if (!entry?.id) throw new Error('entry missing "id"');
+        integrations.set(entry.id, entry);
+      }
+    } catch (e) {
+      console.error(`[integrations] failed to load ${file}: ${e.message}`);
+    }
+  }
+  console.log(`Loaded ${widgetTypes.size} widget types, ${integrations.size} integrations, ${appSourceTypes.size} app source types`);
+}
+
+// Field added to every widget that has buttons/switches.
+export const CONTROL_FIELD = {
+  key: 'controlLevel', label: 'Who can use the buttons / switches', type: 'select', default: 'view',
+  options: [['view', 'Anyone signed in who can see this dashboard'], ['edit', 'Only people who can edit this dashboard']],
+};
+
+// The settings schema for one widget. Most types have a fixed schema; the "integration" type
+// has one per catalog entry (schemaFor).
+export function schemaOf(t, config = {}) {
+  if (!t) return [];
+  const base = typeof t.schemaFor === 'function' ? t.schemaFor(config) : t.schema || [];
+  return t.action && !t.schemaFor ? [...base, CONTROL_FIELD] : base;
 }
 
 export const publicWidgetType = (t) => ({
   type: t.type,
   name: t.name || t.type,
   description: t.description || '',
+  category: t.category || 'Other',
+  keywords: t.keywords || '',
   icon: t.icon || '🧩',
   defaultSize: t.defaultSize || { w: 4, h: 3 },
   minSize: t.minSize || { w: 1, h: 1 },
-  schema: t.schema || [],
+  schema: schemaOf(t),
   presets: t.presets || [],
   refresh: t.refresh || 0,
   hasFetch: typeof t.fetch === 'function',
+  hasAction: typeof t.action === 'function',
+  hasStream: typeof t.stream === 'function',
   testable: !!t.testable,
+  hidden: !!t.hidden,
+  catalog: typeof t.catalog === 'function' ? t.catalog() : undefined,
   css: t.hasCss,
 });
 export const publicSourceType = (t) => ({ type: t.type, name: t.name || t.type, description: t.description || '', schema: t.schema || [] });
@@ -66,14 +98,26 @@ export function maskConfig(config, schema = []) {
 // otherwise someone with edit rights could redirect the stored token to a server they control.
 const origin = (u) => {
   try {
-    return new URL(String(u).replaceAll('{username}', '').replaceAll('{email}', '')).origin;
+    const x = new URL(String(u).replaceAll('{username}', '').replaceAll('{email}', ''));
+    return `${x.protocol}//${x.host}${x.protocol === 'unix:' ? x.pathname : ''}`;
   } catch {
     return '';
   }
 };
+// Every origin referenced by url fields, including url fields inside list rows.
+function origins(config = {}, schema = []) {
+  const set = new Set();
+  for (const f of schema) {
+    if (f.type === 'url' && config[f.key]) set.add(origin(config[f.key]));
+    if (f.type === 'list' && Array.isArray(config[f.key])) for (const row of config[f.key]) for (const o of origins(row, f.fields || [])) set.add(o);
+  }
+  return set;
+}
 export function mergeSecrets(incoming, stored = {}, schema = []) {
   const out = { ...incoming };
-  const sameTarget = schema.filter((f) => f.type === 'url').every((f) => origin(out[f.key]) === origin(stored[f.key]));
+  const before = origins(stored, schema);
+  const sameTarget = schema.filter((f) => f.type === 'url').every((f) => origin(out[f.key]) === origin(stored[f.key]))
+    && [...origins(out, schema)].every((o) => before.has(o));
   for (const f of schema) {
     if (f.type === 'secret' && out[f.key] === MASK) out[f.key] = sameTarget ? stored[f.key] ?? '' : '';
   }

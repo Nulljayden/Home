@@ -15,6 +15,10 @@ export function buildForm(schema, values = {}, opts = {}) {
       continue;
     }
     const v = values[f.key] !== undefined ? values[f.key] : f.default;
+    if (f.type === 'hidden') {
+      fields.push({ f, ctl: { get: () => v }, wrap: h('div', { class: 'field hidden' }) });
+      continue;
+    }
     const ctl = control(f, v, opts);
     const wrap = h('div', { class: 'field' },
       f.type !== 'checkbox' ? h('label', { class: 'lbl' }, f.label, f.required ? ' *' : '') : null,

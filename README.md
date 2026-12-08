@@ -1,7 +1,10 @@
 # Portico – self-hosted home page / dashboard
 
-A homelab start page in the spirit of Homarr, Dashy, Homepage and Home Assistant dashboards:
+A homelab start page and smart-home control panel, built to replace Homarr / Dashy / Homepage **and** your Home Assistant dashboard:
 
+- **130+ integrations, searchable**: Plex, Jellyfin, the whole *arr stack, qBittorrent, Pi-hole, AdGuard, UniFi, OPNsense, Proxmox, TrueNAS, Unraid, Uptime Kuma, Immich, Nextcloud, Paperless and many more. **Add widget** has a search bar and category filters; type “dns” or “sonarr” and press Enter.
+- **Device control**: Home Assistant (lights with dimming, switches, locks, covers, climate, media, vacuums, scenes and scripts), Philips Hue, WLED, Shelly, Tasmota, ESPHome, MQTT / Zigbee2MQTT, Docker containers, Wake-on-LAN, webhook buttons, plus pause/resume buttons on download clients and Pi-hole/AdGuard.
+- **Cameras, calendars and news**: camera snapshots or MJPEG (Frigate, HA, any IP cam), ICS calendars (Google/Outlook/iCloud/Nextcloud), RSS/Atom feeds.
 - **Drag-and-drop grid**: move and resize every widget, set the columns, row height and spacing per dashboard.
 - **API stats**: poll any JSON API (TrueNAS, Proxmox, AdGuard, *arr, Jellyfin…) and show values, with history sparklines. A **Test** button lists every value the API returns so you can click one to add it, with no coding needed.
 - **SSO app launcher**: a ⠿ menu in the top bar, Google-style, plus a widget. Each user sees the apps they're allowed to open, pulled from **Authentik**, a manual list, or any JSON feed.
@@ -44,7 +47,7 @@ npm start            # DATA_DIR=./data PORT=28417 by default
 | Want to… | Do this |
 |---|---|
 | Move or resize widgets | **✏️ Edit** (top right) → drag a widget to move it, drag the blue corner to resize. Other widgets get pushed down automatically. |
-| Add a widget | Edit → **＋ Add widget** → pick a type → configure. |
+| Add a widget | Edit → **＋ Add widget** → search or pick a category → configure → **🔌 Test connection** → **Add widget**. |
 | Change look | **Profile → Your theme** (just you), **Dashboard settings → Look & feel** (everyone viewing that dashboard), **Admin → Site** (default for everyone). Each widget also has its own colors under **Appearance**. |
 | Share a dashboard | Edit → **👥 Share** → add users/groups/everyone/public with *view*, *edit* or *manage*. |
 | Fill the ⠿ app launcher | **Admin → App sources** → add Authentik (or a manual list). |
@@ -75,6 +78,59 @@ Share targets: a **user**, a **group**, **everyone** (anyone signed in), or **pu
 To make a public dashboard the landing page for logged-out visitors, share it as Public. Then pick it in **Admin → Site → Public home page**.
 
 **Secrets** (API tokens and passwords in widgets and app sources) are kept on the server only. Browsers, including those of people who can edit, see only a placeholder. Exports strip them. If someone changes a widget's URL to a different host, the saved secret is dropped and has to be typed in again. This stops an editor from redirecting your token to a server they control.
+
+---
+
+## Integrations
+
+Every integration has a default URL, the right login fields for that service, a checklist of values to show, and often a list (upcoming episodes, active downloads, failing monitors…) and buttons. Click **🔌 Test connection** in the editor before saving.
+
+| Category | Integrations |
+|---|---|
+| Media servers (11) | Plex, Jellyfin, Emby, Tautulli, Audiobookshelf, Komga, Immich, Navidrome / Subsonic, Jellystat, Stash, Kavita |
+| Media management (12) | Sonarr, Radarr, Lidarr, Readarr, Whisparr, Prowlarr, Bazarr, Overseerr, Jellyseerr, Tdarr, autobrr, Maintainerr |
+| Downloads (9) | SABnzbd, NZBGet, qBittorrent, Transmission, Deluge, aria2, Flood, pyLoad, JDownloader (local API) |
+| Network & DNS (21) | Pi-hole (v6), Pi-hole (v5, legacy), AdGuard Home, Technitium DNS, Blocky, NextDNS, UniFi Network, OPNsense, pfSense, MikroTik RouterOS, OpenWrt, Nginx Proxy Manager, Traefik, Caddy, Tailscale, Headscale, WireGuard (wg-easy), Cloudflare Tunnels, Speedtest Tracker, MySpeed, Public IP |
+| Monitoring (18) | Uptime Kuma, Gatus, Healthchecks.io, UptimeRobot, Scrutiny, Glances, Netdata, Prometheus query, Grafana, Beszel, dash., PeaNUT (UPS), Server BMC (Redfish), changedetection.io, LibreNMS, Zabbix, Checkmk, CrowdSec |
+| Infrastructure (13) | Proxmox VE, Proxmox Backup Server, TrueNAS, Synology DSM, Unraid, OpenMediaVault, Portainer, Docker summary, Coolify, Komodo, Kopia, Backrest (restic), MinIO |
+| Smart home (10) | Home Assistant – summary, Home Assistant – template, Frigate NVR, OctoPrint, Klipper (Moonraker), Homebridge, evcc, Enphase Envoy, openHAB item, Domoticz |
+| Apps (26) | Nextcloud, Paperless-ngx, Mealie, Tandoor Recipes, Grocy, Homebox, Vikunja, Firefly III, Ghostfolio, Linkding, Karakeep (Hoarder), Miniflux, FreshRSS, Gitea / Forgejo, GitLab, Authentik, Mailcow, Syncthing, n8n, BookStack, Wiki.js, Gotify, ntfy, Vaultwarden, Calibre-Web, Pterodactyl / Pelican |
+| Web & public data (9) | GitHub repository, Docker Hub image, Crypto price (CoinGecko), Exchange rate, Minecraft server, npm package, Air quality, Sunrise & sunset, Stock quote |
+| Built-in widgets | Clock, Weather, Search bar, Bookmarks, Notes, Embed page, App launcher, Calendar (ICS), RSS / news, Service status, Host stats, **API stats** (any JSON API, for anything not listed) |
+
+Not listed? **API stats** works with any service that has a JSON API. It also takes about ten lines to add a real integration (see [Extending](#extending-add-an-integration-no-browser-code)).
+
+> These integrations are written against each project's documented API but haven't all been tried against a live server. If one shows an error with your version, the message tells you which request failed. Please open an issue.
+
+### Device control (replacing Home Assistant dashboards)
+
+| Widget | What it controls | Notes |
+|---|---|---|
+| **Home Assistant** | lights (on/off + brightness), switches, fans, locks, covers, climate (±), media players, vacuums, alarm panels, buttons, scenes, scripts, input_boolean/number/select; sensors shown as values | Long-lived token. Test connection lists every entity: click to add. `light.*` adds them all. |
+| **Philips Hue** | rooms/zones and lights, brightness | Leave the key empty, press the bridge's link button, then Test connection: it pairs and fills in the key. |
+| **WLED** | on/off, brightness, presets | |
+| **Shelly** | relays/plugs, Gen1 and Gen2+, power readings | Gen2 devices with a password (digest auth) aren't supported yet. |
+| **Tasmota** | relays, power readings | |
+| **ESPHome** | switches, lights, buttons, covers, sensors | Needs `web_server:` in the device YAML. |
+| **MQTT** | any topic: values, on/off switches, buttons | Works with Zigbee2MQTT, Tasmota, Frigate, etc. |
+| **Docker containers** | start / stop / restart | See below. |
+| **Wake-on-LAN** | wake PCs/servers, shows online/offline | See below. |
+| **Webhook buttons** | call any URL (n8n, Node-RED, HA webhooks, scripts) | |
+| **Camera** | snapshot or MJPEG | Proxied through Portico, so camera passwords never reach browsers. Double-click for full screen. |
+
+**Who can press buttons?** Every control widget has a *“Who can use the buttons / switches”* setting. By default, anyone signed in who can **view** the dashboard can use them. Set it to **edit** to allow only people who can edit the dashboard. Visitors to a *public* dashboard can never use controls.
+
+**Docker containers:** mount the socket in `docker-compose.yml`:
+
+```yaml
+    volumes:
+      - portico-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock   # Docker widget (read + start/stop)
+```
+
+For tighter security, run a socket proxy (e.g. `tecnativa/docker-socket-proxy` with `CONTAINERS=1 POST=1`) and set the widget's URL to `http://socket-proxy:2375`.
+
+**Wake-on-LAN:** broadcasts don't leave Docker's bridge network. Add `network_mode: host` to the service (and remove its `ports:` section; the app then listens on 28417 directly).
 
 ---
 
@@ -203,10 +259,51 @@ Restart Portico and it shows up in **Add widget**. Notes:
 
 - Field types for `schema`: `text`, `url`, `number`, `textarea`, `checkbox`, `select` (`options: [['value','Label'], …]`), `color`, `secret`, `icon`, `kv` (header list), `list` (repeatable rows with their own `fields`), `section`. Show a field only when another field has a certain value with `showIf: { authType: ['bearer','basic'] }`. Add `help: '…'` for hint text.
 - The `fetch` context gives you `http.request(url, {method, headers, body, insecure, timeout})`, `http.ping(url)`, `http.getPath(obj, 'a.b[0]')`, `http.authHeaders(config)`, `history.push(number)` / `history.get(n)` (stored sparkline data), `getApps(user)`, `user`, and `test` (true when the editor's Test button runs it).
+- Optional extras: `category` and `keywords` (for the Add widget search), `action()` (buttons/switches, see below), `stream(config, { req, res })` (proxy an image or stream at `/api/widgets/:id/stream`).
 - Set `testable: true` to get a Test button in the editor, and `perUser: true` if the data depends on who's viewing (results are cached per user).
 - Presets: `presets: [{ name, help, config: {...} }]`.
 
 The built-in widgets in `./widgets/` are good examples to copy from.
+
+## Extending: add an integration (no browser code)
+
+Most integrations are a short description of the service's API. Drop a file into `data/plugins/integrations/` (or `integrations/` in the repo). It exports an array, and each entry becomes a searchable item in **Add widget**:
+
+```js
+export default [
+  {
+    id: 'myservice', name: 'My Service', category: 'Apps', icon: 'myservice',   // dashboard-icons name, emoji or URL
+    description: 'Things and stuff.', keywords: 'extra search words',
+    url: 'http://myservice:8080',                                          // default URL
+    auth: { type: 'header', name: 'X-Api-Key', help: 'Settings → API' },  // none | header | bearer | basic | query | login | password
+    fields: [{ key: 'user', label: 'User id', type: 'text' }],             // extra settings, same types as widget schemas
+    stats: [
+      { key: 'items', label: 'Items', get: '/api/items', path: 'length' },
+      { key: 'used', label: 'Used', get: (c) => `/api/users/${c.user}`, path: 'quota.used', format: 'bytes' },
+      { key: 'busy', label: 'Busy', get: '/api/jobs', fn: (json) => json.filter((j) => j.running).length, default: false },
+    ],
+    list: { label: 'Show recent items', fn: async (c, api) => (await api.get('/api/items?limit=10')).map((i) => ({ title: i.name, sub: i.owner, right: i.size })) },
+    actions: [{ key: 'scan', label: 'Rescan', confirm: 'Start a rescan?', run: (c, api) => api.post('/api/scan') }],
+  },
+];
+```
+
+- **`path`** syntax: `a.b`, `items[0].name`, `items.length`, `items.*.size.$sum` (also `$avg $min $max $count $first $last $truthy`). Use **`fn: (json, config) => value`** for anything more complex. Requests shared by several stats are only made once.
+- **`format`**: `number` (default), `text`, `bytes`, `speed` (bytes/s), `bitrate` (bits/s), `percent`, `ratio` (0–1 → %), `duration` (seconds), `date`. Optional `unit`, `decimals`, `warn` (threshold shown in orange).
+- **`fetch: async (config, api) => ({ statKey: value, … })`** replaces the per-stat requests (useful for logins, GraphQL, or several calls).
+- **`api`** gives you `api.get(path, opts)`, `api.post(path, body, opts)`, `api.req(path, { method, headers, query, form, body, raw })` and `api.withSession(login, use)`. That logs in once, caches the cookie/token for 20 minutes and logs in again on a 401/403. Auth headers are added for you.
+- List rows: `{ title, sub, right, progress (0–100), status ('ok'|'warn'|'down'), url }`.
+
+## Extending: controls in your own widget
+
+Give a widget an `action(config, { item, action, value, http, user })` function and return `items` from `fetch` in this shape. The browser side is one line: `import { renderControls } from '/js/controls.js'; export const render = (el, ctx) => renderControls(el, ctx);`
+
+```js
+{ id, name, icon, kind: 'toggle' | 'button' | 'buttons' | 'value' | 'select' | 'number' | 'climate',
+  on, sub, value, unit, level /* 0–100 → slider */, min, max, step, options /* select */, buttons: [{ op, label, confirm }] }
+```
+
+Portico adds the *“Who can use the buttons / switches”* setting and checks permissions before it calls `action`. **Always check that `item` is one the widget is configured for.** The value comes from the browser.
 
 ## Extending: write your own app source
 
@@ -231,6 +328,7 @@ export default {
 ```
 server/        Express API, auth, OIDC, permissions, SQLite (node:sqlite)
 widgets/       built-in widget plugins (index.js = server, client.js = browser)
+integrations/  the integration catalog (one file per category)
 appsources/    built-in app-launcher sources (authentik, manual, json-feed)
 public/        the web UI (plain JavaScript modules, no build step)
 ```

@@ -1,6 +1,7 @@
 export default {
   type: 'search',
   name: 'Search Bar',
+  category: 'Basics',
   icon: '🔎',
   description: 'Web search box. Press / anywhere to focus it.',
   defaultSize: { w: 6, h: 1 },

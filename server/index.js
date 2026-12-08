@@ -7,10 +7,10 @@ import * as auth from './auth.js';
 import * as oidc from './oidc.js';
 import {
   ROOT, loadRegistry, widgetTypes, appSourceTypes, publicWidgetType, publicSourceType,
-  maskConfig, mergeSecrets, stripSecrets,
+  maskConfig, mergeSecrets, stripSecrets, schemaOf,
 } from './registry.js';
 import { levelFor, atLeast, userGroupIds, RANK } from './perms.js';
-import { getWidgetData, clearWidgetCache, testWidget } from './widgetdata.js';
+import { getWidgetData, clearWidgetCache, testWidget, runAction, runStream } from './widgetdata.js';
 import { getAppsForUser, clearAppCache, testSource } from './apps.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -247,7 +247,7 @@ const widgetOut = (w) => {
   const t = widgetTypes.get(w.type);
   return {
     id: w.id, type: w.type, title: w.title || '', x: w.x, y: w.y, w: w.w, h: w.h,
-    style: J(w.style), config: maskConfig(J(w.config), t?.schema), missing: !t,
+    style: J(w.style), config: maskConfig(J(w.config), schemaOf(t, J(w.config))), missing: !t,
   };
 };
 const touch = (dashId) => q.run('UPDATE dashboards SET updated_at = ? WHERE id = ?', now(), dashId);
@@ -351,7 +351,7 @@ app.post('/api/dashboards/:id/duplicate', requireCreator, (req, res) => {
     // Secrets are only copied if you can edit the original (and therefore could read them anyway via the widget).
     const canSecrets = atLeast(levelFor(req.user, d), 'edit');
     for (const w of q.all('SELECT * FROM widgets WHERE dashboard_id = ?', d.id)) {
-      const cfg = canSecrets ? w.config : JSON.stringify(stripSecrets(J(w.config), widgetTypes.get(w.type)?.schema));
+      const cfg = canSecrets ? w.config : JSON.stringify(stripSecrets(J(w.config), schemaOf(widgetTypes.get(w.type), J(w.config))));
       q.run('INSERT INTO widgets(dashboard_id, type, title, x, y, w, h, style, config, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         nid, w.type, w.title, w.x, w.y, w.w, w.h, w.style, cfg, now(), now());
     }
@@ -364,7 +364,7 @@ app.get('/api/dashboards/:id/export', requireUser, (req, res) => {
   const { d } = loadDash(req, req.params.id, 'view');
   const widgets = q.all('SELECT * FROM widgets WHERE dashboard_id = ?', d.id).map((w) => ({
     type: w.type, title: w.title, x: w.x, y: w.y, w: w.w, h: w.h, style: J(w.style),
-    config: stripSecrets(J(w.config), widgetTypes.get(w.type)?.schema),
+    config: stripSecrets(J(w.config), schemaOf(widgetTypes.get(w.type), J(w.config))),
   }));
   res.setHeader('Content-Disposition', `attachment; filename="${d.name.replace(/[^\w-]+/g, '_')}.portico.json"`);
   res.json({ portico: 1, name: d.name, icon: d.icon, theme: J(d.theme), settings: J(d.settings), widgets });
@@ -404,7 +404,7 @@ function cleanWidgetBody(b, t, stored = {}) {
   return {
     title: str(b.title, 120),
     style: JSON.stringify(obj(b.style)),
-    config: JSON.stringify(mergeSecrets(obj(b.config), stored, t.schema)),
+    config: JSON.stringify(mergeSecrets(obj(b.config), stored, schemaOf(t, obj(b.config)))),
   };
 }
 
@@ -427,8 +427,8 @@ app.post('/api/dashboards/:id/widgets', requireUser, (req, res) => {
 
 function loadWidget(req, id, need) {
   const w = q.get('SELECT * FROM widgets WHERE id = ?', Number(id)) || fail(404, 'Widget not found');
-  const { d } = loadDash(req, w.dashboard_id, need);
-  return { w, d };
+  const { d, level } = loadDash(req, w.dashboard_id, need);
+  return { w, d, level };
 }
 
 app.put('/api/widgets/:id', requireUser, (req, res) => {
@@ -449,11 +449,41 @@ app.delete('/api/widgets/:id', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 
+// May the current user press buttons / flip switches on this widget?
+function canControl(req, w, level) {
+  if (!req.user) return false;
+  return J(w.config).controlLevel === 'edit' ? atLeast(level, 'edit') : atLeast(level, 'view');
+}
+
 app.get('/api/widgets/:id/data', a(async (req, res) => {
-  const { w } = loadWidget(req, req.params.id, 'view');
+  const { w, level } = loadWidget(req, req.params.id, 'view');
   const t = widgetTypes.get(w.type);
   if (!t?.fetch) return res.json({ data: null });
-  res.json(await getWidgetData(w, t, req.user));
+  res.json({ ...(await getWidgetData(w, t, req.user)), canControl: canControl(req, w, level) });
+}));
+
+// Buttons, switches and sliders inside widgets (Home Assistant, Docker, Pi-hole pause, ...).
+app.post('/api/widgets/:id/action', a(async (req, res) => {
+  const { w, level } = loadWidget(req, req.params.id, 'view');
+  const t = widgetTypes.get(w.type);
+  if (!t?.action) fail(400, 'This widget has no controls');
+  if (!canControl(req, w, level)) fail(403, req.user ? 'You are not allowed to use these controls' : 'Sign in to use controls');
+  let result;
+  try {
+    result = await runAction(w, t, req.user, { action: str(req.body.action, 100), item: req.body.item, value: req.body.value });
+  } catch (e) {
+    fail(e.status || 400, e.message || String(e));
+  }
+  clearWidgetCache(w.id);
+  res.json({ ok: true, result: result ?? null });
+}));
+
+// Proxied media (camera snapshots / MJPEG streams) so credentials stay on the server.
+app.get('/api/widgets/:id/stream', a(async (req, res) => {
+  const { w } = loadWidget(req, req.params.id, 'view');
+  const t = widgetTypes.get(w.type);
+  if (!t?.stream) fail(400, 'This widget has no stream');
+  await runStream(w, t, req, res);
 }));
 
 // "Test" button in the widget editor – runs fetch() with unsaved config.
@@ -462,7 +492,7 @@ app.post('/api/widgets/test', requireCreator, a(async (req, res) => {
   if (!t.fetch) fail(400, 'This widget does not fetch data');
   let stored = {};
   if (req.body.widgetId) stored = J(loadWidget(req, req.body.widgetId, 'edit').w.config);
-  res.json(await testWidget(t, mergeSecrets(obj(req.body.config), stored, t.schema), req.user));
+  res.json(await testWidget(t, mergeSecrets(obj(req.body.config), stored, schemaOf(t, obj(req.body.config))), req.user));
 }));
 
 // ---------------------------------------------------------------- app launcher / SSO applications

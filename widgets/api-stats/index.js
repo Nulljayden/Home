@@ -9,6 +9,7 @@ const AUTH = [
 export default {
   type: 'api-stats',
   name: 'API Stats',
+  category: 'Monitoring',
   icon: '📈',
   description: 'Poll any JSON API (TrueNAS, Proxmox, *arr, AdGuard…) and display values from it, with history sparkline.',
   defaultSize: { w: 4, h: 3 },

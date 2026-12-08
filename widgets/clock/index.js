@@ -1,6 +1,7 @@
 export default {
   type: 'clock',
   name: 'Clock',
+  category: 'Basics',
   icon: '🕒',
   description: 'Current time and date, optionally in another time zone.',
   defaultSize: { w: 3, h: 2 },

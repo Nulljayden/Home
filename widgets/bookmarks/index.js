@@ -1,6 +1,7 @@
 export default {
   type: 'bookmarks',
   name: 'Bookmarks / Apps',
+  category: 'Basics',
   icon: '🔖',
   description: 'A grid or list of links with icons, with optional up/down status dots.',
   defaultSize: { w: 4, h: 3 },

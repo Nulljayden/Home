@@ -1,0 +1,3 @@
+.widget-body.cam-body { padding: 0; position: relative; overflow: hidden; }
+.cam-img { width: 100%; height: 100%; display: block; background: #000; cursor: zoom-in; }
+.cam-err { position: absolute; inset: auto 0 0 0; padding: .4rem .6rem; background: rgba(0,0,0,.6); color: #fff; }

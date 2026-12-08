@@ -1,6 +1,7 @@
 export default {
   type: 'notes',
   name: 'Notes',
+  category: 'Basics',
   icon: '📝',
   description: 'Text with simple formatting: **bold**, *italic*, `code`, [links](https://…), # headings and - lists.',
   defaultSize: { w: 4, h: 3 },

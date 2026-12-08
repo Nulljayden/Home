@@ -1,6 +1,7 @@
 export default {
   type: 'service-status',
   name: 'Service Status',
+  category: 'Monitoring',
   icon: '🟢',
   description: 'Up/down checks with response times for a list of services.',
   defaultSize: { w: 3, h: 4 },

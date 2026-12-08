@@ -1,6 +1,7 @@
 export default {
   type: 'app-launcher',
   name: 'SSO App Launcher',
+  category: 'Basics',
   icon: '🧭',
   description: 'Shows the applications each viewer can access, pulled from your SSO provider (Authentik etc.) and other app sources.',
   defaultSize: { w: 6, h: 3 },

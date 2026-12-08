@@ -303,6 +303,7 @@ class WidgetView {
       const r = await get(`/widgets/${this.w.id}/data`);
       this.data = r.data;
       this.error = r.error;
+      this.canControl = !!r.canControl;
     } catch (e) {
       this.error = e.message;
     }
@@ -315,7 +316,23 @@ class WidgetView {
     this.body.replaceChildren();
     if (this.error) return this.showError(this.error);
     try {
-      const ctx = { widget: this.w, config: this.w.config || {}, data: this.data, h, icon, fmt, meter, sparkline, refresh: () => this.load() };
+      const ctx = {
+        widget: this.w, config: this.w.config || {}, data: this.data, h, icon, fmt, meter, sparkline, toast,
+        refresh: () => this.load(),
+        canControl: this.canControl,
+        // Buttons / switches inside a widget. Resolves after the widget has re-loaded with the new state.
+        action: async (body) => {
+          try {
+            const r = await post(`/widgets/${this.w.id}/action`, body);
+            await this.load();
+            return r.result;
+          } catch (e) {
+            toast(e.message, 'error');
+            await this.load();
+            throw e;
+          }
+        },
+      };
       const r = this.mod.render(this.body, ctx);
       if (typeof r === 'function') this.cleanup = r;
     } catch (e) {
@@ -343,18 +360,57 @@ class WidgetView {
 }
 
 // ------------------------------------------------------------------ widget editing
-function addWidget() {
-  const m = modal({
-    title: 'Add a widget',
-    wide: true,
-    body: h('div', { class: 'type-grid' }, state.types.map((t) =>
-      h('button', { class: 'type-card', onclick: () => { m.close(); widgetEditor(t, null); } },
-        h('span', { class: 'ti' }, t.icon), h('span', { class: 'tn' }, t.name), h('span', { class: 'td' }, t.description)))),
-  });
+let catalogCache = null;
+async function pickerItems() {
+  if (!catalogCache) {
+    const integ = state.types.find((t) => t.type === 'integration');
+    catalogCache = [
+      ...state.types.filter((t) => !t.hidden).map((t) => ({ kind: 'type', t, name: t.name, icon: t.icon, category: t.category || 'Other', description: t.description, keywords: t.keywords || '' })),
+      ...(integ?.catalog || []).map((e) => ({ kind: 'integration', t: integ, e, name: e.name, icon: e.icon, category: e.category || 'Other', description: e.description, keywords: e.keywords || '' })),
+    ].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return catalogCache;
+}
+
+async function addWidget() {
+  const items = await pickerItems();
+  const cats = [...new Set(items.map((i) => i.category))].sort((a, b) => (a === 'Basics' ? -1 : b === 'Basics' ? 1 : a.localeCompare(b)));
+  let cat = '';
+  const search = h('input', { type: 'search', class: 'picker-search', placeholder: `Search ${items.length} widgets & integrations…  (e.g. sonarr, lights, dns, backup)`, autofocus: true });
+  const chips = h('div', { class: 'picker-chips' });
+  const grid = h('div', { class: 'type-grid' });
+  const count = h('div', { class: 'small muted' });
+  let shown = [];
+  const pick = (i) => {
+    m.close();
+    if (i.kind === 'integration') widgetEditor(i.t, null, i.e);
+    else widgetEditor(i.t, null);
+  };
+  const draw = () => {
+    const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    shown = items.filter((i) => (!cat || i.category === cat) && words.every((w) => `${i.name} ${i.description} ${i.category} ${i.keywords}`.toLowerCase().includes(w)));
+    // Name matches first.
+    if (words.length) shown.sort((a, b) => Number(!a.name.toLowerCase().includes(words[0])) - Number(!b.name.toLowerCase().includes(words[0])));
+    chips.replaceChildren(...['', ...cats].map((c) => h('button', { class: 'chip' + (c === cat ? ' on' : ''), type: 'button', onclick: () => { cat = c; draw(); } },
+      c || 'All', h('span', { class: 'chip-n' }, String(items.filter((i) => !c || i.category === c).length)))));
+    grid.replaceChildren(...shown.map((i) => h('button', { class: 'type-card', type: 'button', onclick: () => pick(i) },
+      h('span', { class: 'ti' }, icon(i.icon, '🧩')),
+      h('span', { class: 'tn' }, i.name),
+      h('span', { class: 'td' }, i.description),
+      h('span', { class: 'tc' }, i.category))));
+    count.textContent = shown.length ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : 'Nothing matches. For any other service with a JSON API, use “API stats”.';
+  };
+  search.addEventListener('input', draw);
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter' && shown[0]) pick(shown[0]); });
+  const m = modal({ title: 'Add a widget', wide: true, body: h('div', { class: 'picker' }, search, chips, count, grid) });
+  draw();
+  setTimeout(() => search.focus(), 30);
 }
 
 function editWidget(view) {
-  widgetEditor(typeInfo(view.w.type), view);
+  const t = typeInfo(view.w.type);
+  const entry = view.w.type === 'integration' ? (t?.catalog || []).find((e) => e.id === view.w.config?.integration) : null;
+  widgetEditor(t, view, entry);
 }
 
 const styleSchema = [
@@ -366,10 +422,13 @@ const styleSchema = [
   { key: 'accent', label: 'Accent color', type: 'color' },
 ];
 
-function widgetEditor(type, view) {
+function widgetEditor(baseType, view, entry) {
   const w = view?.w;
+  // A catalog integration is the generic "integration" widget with that entry's own settings.
+  const type = entry ? { ...baseType, name: entry.name, icon: entry.icon, schema: entry.schema, defaultSize: entry.size || baseType.defaultSize } : baseType;
+  const initial = { ...(w?.config || {}), ...(entry ? { integration: entry.id } : {}) };
   const title = h('input', { type: 'text', value: w ? w.title : type.name, placeholder: type.name });
-  let cfgForm = buildForm(type.schema, w?.config || {});
+  let cfgForm = buildForm(type.schema, initial);
   const cfgWrap = h('div', {}, cfgForm.el);
   const styleForm = buildForm(styleSchema, w?.style || {});
 
@@ -396,15 +455,31 @@ function widgetEditor(type, view) {
         try {
           const r = await post('/widgets/test', { type: type.type, config: cfgForm.read(), widgetId: w?.id });
           if (!r.ok) return testOut.replaceChildren(h('div', { class: 'test-out widget-error' }, `✗ ${r.error}`));
-          const rows = r.data?.raw !== undefined ? flattenPaths(r.data.raw) : [];
+          const d = r.data || {};
+          const rows = d.raw !== undefined ? flattenPaths(d.raw) : [];
+          const rebuild = (cur) => {
+            cfgForm = buildForm(type.schema, cur);
+            cfgWrap.replaceChildren(cfgForm.el);
+          };
+          const itemCount = d.items?.length ?? d.list?.length ?? d.events?.length;
           testOut.replaceChildren(h('div', { class: 'test-out' },
-            h('div', { style: { color: 'var(--ok)', marginBottom: '.4rem' } }, `✓ Connected in ${r.data?.ms ?? '?'} ms.`, rows.length ? ' Click a path to add it as a value:' : ''),
-            (r.data?.values || []).map((v) => h('div', { class: 'small' }, `${v.label}: `, h('b', {}, fmt.value(v.value, v)))),
+            h('div', { style: { color: 'var(--ok)', marginBottom: '.4rem' } }, `✓ Connected${d.ms !== undefined ? ` in ${d.ms} ms` : ''}.`,
+              itemCount !== undefined ? ` Found ${itemCount} item${itemCount === 1 ? '' : 's'}.` : '', rows.length ? ' Click a path to add it as a value:' : ''),
+            d.message ? h('div', { class: 'small' }, d.message) : null,
+            (d.values || []).map((v) => h('div', { class: 'small' }, `${v.label}: `, h('b', {}, fmt.value(v.value, v)))),
+            (d.errors || []).map((e) => h('div', { class: 'small', style: { color: 'var(--warn, orange)' } }, `⚠️ ${e}`)),
+            d.suggest?.items?.length ? h('div', { class: 'small', style: { margin: '.4rem 0 .2rem' } }, 'Click to add:') : null,
+            d.suggest?.items?.length ? h('div', { class: 'suggest-list' }, d.suggest.items.map((sg) => h('button', { class: 'chip', type: 'button', onclick: (ev) => {
+              const cur = cfgForm.read();
+              cur[d.suggest.key] = [...(cur[d.suggest.key] || []), sg.item];
+              rebuild(cur);
+              ev.currentTarget.disabled = true;
+              toast(`Added ${sg.label}`, 'ok');
+            } }, sg.label))) : null,
             rows.map(([p, v]) => h('div', { class: 'path-row', title: 'Add as a value', onclick: () => {
               const cur = cfgForm.read();
               cur.fields = [...(cur.fields || []), { label: p.split(/[.[\]]/).filter(Boolean).pop(), path: p, format: 'auto' }];
-              cfgForm = buildForm(type.schema, cur);
-              cfgWrap.replaceChildren(cfgForm.el);
+              rebuild(cur);
               toast(`Added "${p}"`, 'ok');
             } }, h('span', { class: 'p' }, p), h('span', { class: 'v' }, typeof v === 'string' ? JSON.stringify(v) : String(v))))));
         } catch (e) {
@@ -414,7 +489,7 @@ function widgetEditor(type, view) {
     : null;
 
   modal({
-    title: `${type.icon} ${w ? 'Configure' : 'Add'} ${type.name}`,
+    title: h('span', { class: 'editor-title' }, icon(type.icon, '🧩'), ` ${w ? 'Configure' : 'Add'} ${type.name}`),
     wide: true,
     body: h('div', { class: 'form' },
       h('div', { class: 'field' }, h('label', { class: 'lbl' }, 'Title'), title),
