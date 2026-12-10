@@ -244,3 +244,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .kv-table { border-collapse: collapse; width: 100%; }
 .kv-table td { padding: .3rem .6rem .3rem 0; vertical-align: top; }
 .kv-table td:first-child { width: 6.5rem; white-space: nowrap; }
+
+/* ---- location field */
+.loc-field { display: flex; flex-direction: column; gap: .45rem; }
+.loc-chosen { padding: .5rem .7rem; border: 1px solid var(--border); border-radius: 8px; }
+.loc-bar { display: flex; gap: .4rem; }
+.loc-bar input { flex: 1; min-width: 0; }
+.loc-chips { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.loc-results { display: flex; flex-direction: column; max-height: 260px; overflow: auto; }
+.loc-row { display: flex; justify-content: space-between; gap: .8rem; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--border); color: inherit; padding: .45rem .3rem; cursor: pointer; border-radius: 6px; }
+.loc-row:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.loc-latlon { display: flex; gap: .4rem; }
+.loc-latlon input { flex: 1; min-width: 0; }
+.loc-manual.hidden { display: none; }

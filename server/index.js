@@ -13,6 +13,7 @@ import { levelFor, atLeast, userGroupIds, RANK } from './perms.js';
 import { getWidgetData, clearWidgetCache, testWidget, runAction, runStream } from './widgetdata.js';
 import { getAppsForUser, clearAppCache, testSource } from './apps.js';
 import * as updater from './updater.js';
+import { geocode } from './geocode.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 await loadRegistry();
@@ -545,6 +546,16 @@ app.post('/api/app-sources/test', requireAdmin, a(async (req, res) => {
   res.json(await testSource(t, mergeSecrets(obj(req.body.config), J(existing?.config), t.schema), req.user));
 }));
 
+// City search for location fields (weather etc.)
+app.get('/api/geocode', requireUser, a(async (req, res) => {
+  const country = /^[A-Za-z]{2}$/.test(req.query.country || '') ? String(req.query.country).toUpperCase() : undefined;
+  try {
+    res.json(await geocode(str(req.query.q, 120), { country }));
+  } catch (e) {
+    fail(502, e.message);
+  }
+}));
+
 // ---------------------------------------------------------------- updates (Admin → Updates)
 const updateInfo = () => ({
   enabled: updater.updatesEnabled, canRestart: updater.underLauncher, repo: updater.REPO, branch: updater.BRANCH,
@@ -596,8 +607,9 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
-  if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? 'Internal server error' : err.message });
+  if (status === 500) console.error(err);
+  // 502/503/504 carry a message about an upstream service (e.g. "Location search failed") – show it.
+  res.status(status).json({ error: status === 500 ? 'Internal server error' : err.message });
 });
 
 // ---------------------------------------------------------------- first-run content

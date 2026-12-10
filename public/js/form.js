@@ -1,8 +1,9 @@
 // Builds forms from a JSON schema – used by widget editors, app sources, themes, etc.
 // Field: { key, label, type, default, help, placeholder, required, options, showIf, fields (list), min, max, step, rows }
-// Types: text url email number textarea checkbox select color secret icon list kv checklist theme-preset section
+// Types: text url email number textarea checkbox select color secret icon list kv checklist theme-preset location hidden section
 import { h, icon } from './ui.js';
 import { PRESETS } from './theme.js';
+import { locationControl } from './location-field.js';
 
 export const MASK = '__portico_secret__';
 
@@ -78,6 +79,7 @@ function control(f, v, opts) {
     ta.value = v ?? '';
     return { el: ta, get: () => ta.value, set: (x) => (ta.value = x ?? '') };
   }
+  if (t === 'location') return locationControl(f, v);
   if (t === 'number') {
     const i = h('input', { type: 'number', placeholder: f.placeholder || '', step: f.step ?? 'any', min: f.min, max: f.max });
     i.value = v ?? '';

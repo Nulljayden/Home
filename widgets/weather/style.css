@@ -6,3 +6,4 @@
 .wx-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(54px, 1fr)); gap: .4rem; margin-top: .9rem; text-align: center; font-size: .85rem; }
 .wx-dname { color: var(--muted); font-size: .75rem; }
 .wx-range { font-variant-numeric: tabular-nums; font-size: .78rem; }
+.wx-pop { font-size: .7rem; opacity: .7; }
