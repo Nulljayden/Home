@@ -108,7 +108,7 @@ Every integration has a default URL, the right login fields for that service, a 
 | Smart home (10) | Home Assistant – summary, Home Assistant – template, Frigate NVR, OctoPrint, Klipper (Moonraker), Homebridge, evcc, Enphase Envoy, openHAB item, Domoticz |
 | Apps (26) | Nextcloud, Paperless-ngx, Mealie, Tandoor Recipes, Grocy, Homebox, Vikunja, Firefly III, Ghostfolio, Linkding, Karakeep (Hoarder), Miniflux, FreshRSS, Gitea / Forgejo, GitLab, Authentik, Mailcow, Syncthing, n8n, BookStack, Wiki.js, Gotify, ntfy, Vaultwarden, Calibre-Web, Pterodactyl / Pelican |
 | Web & public data (9) | GitHub repository, Docker Hub image, Crypto price (CoinGecko), Exchange rate, Minecraft server, npm package, Air quality, Sunrise & sunset, Stock quote |
-| Built-in widgets | Clock, Weather, Search bar, Bookmarks, Notes, Embed page, App launcher, Calendar (ICS), RSS / news, Service status, Host stats, **API stats** (any JSON API, for anything not listed) |
+| Built-in widgets | Clock, Weather, Search bar, Bookmarks, Notes, Embed page, App launcher, Calendar (ICS), RSS / news, Free games & game deals (Epic + Steam), Service status, Host stats, **API stats** (any JSON API, for anything not listed) |
 
 Not listed? **API stats** works with any service that has a JSON API. It also takes about ten lines to add a real integration (see [Extending](#extending-add-an-integration-no-browser-code)).
 
