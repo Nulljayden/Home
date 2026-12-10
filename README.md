@@ -126,6 +126,7 @@ Not listed? **API stats** works with any service that has a JSON API. It also ta
 | **ESPHome** | switches, lights, buttons, covers, sensors | Needs `web_server:` in the device YAML. |
 | **MQTT** | any topic: values, on/off switches, buttons | Works with Zigbee2MQTT, Tasmota, Frigate, etc. |
 | **Docker containers** | start / stop / restart | See below. |
+| **Calagopus servers** | game servers: status, CPU/RAM/disk/network, uptime, address; start / stop / restart / kill and custom console-command buttons | API key from your Calagopus account (Account → API keys). Cards, list, tiles or summary layouts; pick servers, sort, choose details and thresholds. |
 | **Wake-on-LAN** | wake PCs/servers, shows online/offline | See below. |
 | **Webhook buttons** | call any URL (n8n, Node-RED, HA webhooks, scripts) | |
 | **Camera** | snapshot or MJPEG | Proxied through Portico, so camera passwords never reach browsers. Double-click for full screen. |
