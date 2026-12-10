@@ -1,6 +1,6 @@
 {
   "name": "portico",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Self-hosted home page / dashboard with widgets, API stats, SSO app launcher, multi-user sharing and permissions.",
   "type": "module",
   "private": true,
