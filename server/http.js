@@ -21,18 +21,26 @@ export async function request(url, { method = 'GET', headers = {}, body, insecur
   if (!['http:', 'https:'].includes(u.protocol)) throw new Error('Only http:// and https:// URLs are allowed');
   const start = performance.now();
   let res;
+  const send = () => fetch(u, {
+    method,
+    headers: { 'User-Agent': 'Portico-Dashboard', Accept: 'application/json, */*', ...headers },
+    body,
+    signal: stream ? undefined : AbortSignal.timeout(timeout),
+    dispatcher: socketPath ? socketAgent(socketPath) : insecure ? insecureAgent : undefined,
+    redirect: 'follow',
+  });
   try {
-    res = await fetch(u, {
-      method,
-      headers: { 'User-Agent': 'Portico-Dashboard', Accept: 'application/json, */*', ...headers },
-      body,
-      signal: stream ? undefined : AbortSignal.timeout(timeout),
-      dispatcher: socketPath ? socketAgent(socketPath) : insecure ? insecureAgent : undefined,
-      redirect: 'follow',
-    });
+    try {
+      res = await send();
+    } catch (e) {
+      // EAI_AGAIN = the DNS server didn't answer in time; that's often momentary, so try once more.
+      if (e.cause?.code !== 'EAI_AGAIN') throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+      res = await send();
+    }
   } catch (e) {
-    const cause = e.cause?.code || e.cause?.message || e.message;
-    throw new Error(e.name === 'TimeoutError' ? `Timed out after ${timeout / 1000}s` : `Request failed: ${cause}`);
+    if (e.name === 'TimeoutError') throw new Error(`Timed out after ${timeout / 1000}s`);
+    throw new Error(explain(e.cause?.code || e.cause?.message || e.message, u.hostname));
   }
   if (stream) return { ok: res.ok, status: res.status, headers: res.headers, body: res.body };
   const text = await res.text();
@@ -42,6 +50,22 @@ export async function request(url, { method = 'GET', headers = {}, body, insecur
     json = JSON.parse(text);
   } catch {}
   return { ok: res.ok, status: res.status, ms, text, json, headers: res.headers, cookies: res.headers.getSetCookie?.() || [] };
+}
+
+// Plain-language hints for the network errors people actually hit.
+function explain(code, host) {
+  const hints = {
+    EAI_AGAIN: `couldn't look up “${host}” – DNS didn't answer. If it's a local name (e.g. .lan/.local/.home), Portico's container can't resolve it: use the IP address instead, or set your router/Pi-hole as DNS for the container (add  dns: [192.168.1.1]  to docker-compose.yml). Otherwise check the server has internet/DNS access.`,
+    ENOTFOUND: `“${host}” doesn't exist in DNS – check the spelling, or use the IP address (local .lan/.local names usually don't work inside Docker).`,
+    ECONNREFUSED: `${host} refused the connection – the service isn't listening on that port, or it's the wrong port.`,
+    EHOSTUNREACH: `${host} is unreachable from the Portico container – check it's on, and that the container's network can reach it.`,
+    ENETUNREACH: `no network route to ${host} from the Portico container.`,
+    ECONNRESET: `${host} closed the connection – often http:// vs https:// is the wrong way round.`,
+    CERT_HAS_EXPIRED: `${host}'s TLS certificate has expired – tick “Ignore TLS certificate errors” or renew it.`,
+    DEPTH_ZERO_SELF_SIGNED_CERT: `${host} uses a self-signed certificate – tick “Ignore TLS certificate errors”.`,
+    UNABLE_TO_VERIFY_LEAF_SIGNATURE: `${host}'s certificate can't be verified – tick “Ignore TLS certificate errors”.`,
+  };
+  return `Request failed: ${code}${hints[code] ? ` – ${hints[code]}` : ''}`;
 }
 
 // Turns Set-Cookie headers into a Cookie request header.

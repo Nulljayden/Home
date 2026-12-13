@@ -2,7 +2,7 @@
 // Both stores have public JSON endpoints, so no account or API key is needed.
 
 const EPIC_URL = (country) =>
-  `https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=en-US&country=${country}&allowCountries=${country}`;
+  `https://store-site-backend-static-ak.epicgames.com/freeGamesPromotions?locale=en-US&country=${country}&allowCountries=${country}`;
 const STEAM_URL = (country) => `https://store.steampowered.com/api/featuredcategories?cc=${country.toLowerCase()}&l=english`;
 
 const time = (s) => (s ? new Date(s).getTime() || null : null);
@@ -114,8 +114,9 @@ export default {
     c.country = /^[a-z]{2}$/i.test(c.country || '') ? c.country.toUpperCase() : 'US';
     const out = { errors: [] };
     const jobs = [];
-    if (c.sources !== 'steam') jobs.push(epic(http, c).then((r) => (out.epic = r)).catch((e) => out.errors.push(e.message)));
-    if (c.sources !== 'epic') jobs.push(steam(http, c).then((r) => (out.steam = r)).catch((e) => out.errors.push(e.message)));
+    const label = (name, msg) => (msg.startsWith(name) ? msg : `${name}: ${msg}`);
+    if (c.sources !== 'steam') jobs.push(epic(http, c).then((r) => (out.epic = r)).catch((e) => out.errors.push(label('Epic', e.message))));
+    if (c.sources !== 'epic') jobs.push(steam(http, c).then((r) => (out.steam = r)).catch((e) => out.errors.push(label('Steam', e.message))));
     await Promise.all(jobs);
     if (!out.epic && !out.steam) throw new Error(out.errors.join('; ') || 'No data');
     return out;

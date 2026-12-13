@@ -17,6 +17,8 @@ services:
       - portico-data:/data               # database + plugins. Swap for a host path to back it up easily, e.g. /mnt/tank/apps/portico:/data
       # - /var/run/docker.sock:/var/run/docker.sock   # uncomment for the Docker containers widget (start/stop/restart)
     # network_mode: host                  # uncomment for Wake-on-LAN (then remove the ports: section above)
+    # dns:                                # uncomment if widgets show EAI_AGAIN / ENOTFOUND for local names (.lan, .local, .home)
+    #   - 192.168.1.1                     # your router / Pi-hole / AdGuard
     environment:
       TZ: America/Chicago
       PORT: 28417
