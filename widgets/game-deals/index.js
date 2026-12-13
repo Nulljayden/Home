@@ -1,8 +1,14 @@
 // Free games on the Epic Games Store and current Steam specials.
 // Both stores have public JSON endpoints, so no account or API key is needed.
 
-const EPIC_URL = (country) =>
-  `https://store-site-backend-static-ak.epicgames.com/freeGamesPromotions?locale=en-US&country=${country}&allowCountries=${country}`;
+// Epic serves the same feed from several hostnames; some networks/DNS filters only resolve some of them.
+const EPIC_HOSTS = [
+  'https://store-site-backend-static-ipv4.ak.epicgames.com',
+  'https://store-site-backend-static.ak.epicgames.com',
+  'https://store-site-backend-static-ak.epicgames.com',
+];
+const EPIC_PATH = (country) => `/freeGamesPromotions?locale=en-US&country=${country}&allowCountries=${country}`;
+let epicHost = null; // the last host that worked
 const STEAM_URL = (country) => `https://store.steampowered.com/api/featuredcategories?cc=${country.toLowerCase()}&l=english`;
 
 const time = (s) => (s ? new Date(s).getTime() || null : null);
@@ -37,9 +43,31 @@ function epicImage(e) {
   return imgs[0]?.url || null;
 }
 
+async function fetchEpic(http, c) {
+  const hosts = c.epicUrl ? [String(c.epicUrl).replace(/\/+$/, '').replace(/\/freeGamesPromotions.*$/, '')] : [...new Set([epicHost, ...EPIC_HOSTS].filter(Boolean))];
+  const errors = [];
+  for (const host of hosts) {
+    try {
+      const r = await http.request(host + EPIC_PATH(c.country), { timeout: 15000 });
+      // The feed sometimes carries an "errors" list (e.g. code 1004) next to perfectly good data – only the data matters.
+      if (r.ok && r.json?.data?.Catalog) {
+        epicHost = host;
+        return r.json;
+      }
+      errors.push(`${new URL(host).hostname}: HTTP ${r.status}`);
+    } catch (e) {
+      errors.push(`${new URL(host).hostname}: ${e.message.replace(/ – .*$/, '')}`);
+    }
+  }
+  const dns = errors.length && errors.every((e) => /ENOTFOUND|EAI_AGAIN/.test(e));
+  throw new Error(dns
+    ? 'Epic: none of Epic’s addresses could be looked up. A DNS filter (Pi-hole, AdGuard, NextDNS, router blocklist) is probably blocking *.ak.epicgames.com – allow-list it, or set the container’s DNS (dns: in docker-compose.yml). Details: ' + errors.join('; ')
+    : `Epic: ${errors.join('; ')}`);
+}
+
 async function epic(http, c) {
-  const r = await http.request(EPIC_URL(c.country), { timeout: 15000 });
-  if (!r.ok || !r.json) throw new Error(`Epic: HTTP ${r.status}`);
+  const json = await fetchEpic(http, c);
+  const r = { json };
   const now = Date.now();
   const current = [];
   const upcoming = [];
@@ -106,6 +134,7 @@ export default {
     { key: 'steamLimit', label: 'Number of Steam deals', type: 'number', default: 8, min: 1, max: 50, showIf: { sources: ['both', 'steam'] } },
     { key: 'minDiscount', label: 'Minimum Steam discount (%)', type: 'number', default: 0, min: 0, max: 100, showIf: { sources: ['both', 'steam'] } },
     { key: 'sort', label: 'Sort Steam deals by', type: 'select', default: 'steam', options: [['steam', "Steam's order (featured first)"], ['discount', 'Biggest discount first']], showIf: { sources: ['both', 'steam'] } },
+    { key: 'epicUrl', label: 'Epic feed address (advanced, optional)', type: 'url', placeholder: 'Blank = try Epic’s known addresses automatically', showIf: { sources: ['both', 'epic'] } },
     { key: 'layout', label: 'Layout', type: 'select', default: 'cards', options: [['cards', 'Cards with pictures'], ['list', 'Compact list']] },
     { key: 'refresh', label: 'Refresh every (seconds)', type: 'number', default: 3600, min: 300 },
   ],
