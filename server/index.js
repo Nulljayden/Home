@@ -10,6 +10,7 @@ import {
   maskConfig, mergeSecrets, stripSecrets, schemaOf,
 } from './registry.js';
 import { levelFor, atLeast, userGroupIds, RANK } from './perms.js';
+import * as httpLib from './http.js';
 import { getWidgetData, clearWidgetCache, testWidget, runAction, runStream } from './widgetdata.js';
 import { getAppsForUser, clearAppCache, testSource } from './apps.js';
 import * as updater from './updater.js';
@@ -583,6 +584,28 @@ app.post('/api/uploads', requireUser, express.raw({ type: () => true, limit: MAX
 {
   const n = cleanUploads(q.all('SELECT config FROM widgets').map((r) => r.config).join('\n'));
   if (n) console.log(`Removed ${n} unused uploaded image(s)`);
+}
+
+// Widget types can export background({ http, configs }) to keep collecting data while nobody is looking
+// (e.g. Steam player-count history). It runs every backgroundEvery seconds over all widgets of that type.
+for (const t of widgetTypes.values()) {
+  if (typeof t.background !== 'function') continue;
+  let busy = false;
+  const run = async () => {
+    if (busy) return;
+    const configs = q.all('SELECT config FROM widgets WHERE type = ?', t.type).map((r) => J(r.config));
+    if (!configs.length) return;
+    busy = true;
+    try {
+      await t.background({ http: httpLib, configs });
+    } catch (e) {
+      console.warn(`[${t.type}] background job failed: ${e.message}`);
+    } finally {
+      busy = false;
+    }
+  };
+  setTimeout(run, 30_000).unref();
+  setInterval(run, Math.max(60, Number(t.backgroundEvery) || 600) * 1000).unref();
 }
 
 // City search for location fields (weather etc.)

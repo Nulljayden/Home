@@ -9,10 +9,13 @@ export const MASK = '__portico_secret__';
 
 export function buildForm(schema, values = {}, opts = {}) {
   const fields = [];
+  const sections = [];
   const el = h('div', { class: 'form' });
   for (const f of schema) {
     if (f.type === 'section') {
-      el.append(h('div', { class: 'form-section' }, f.label));
+      const sec = h('div', { class: 'form-section' }, f.label);
+      if (f.showIf) sections.push({ f, el: sec });
+      el.append(sec);
       continue;
     }
     const v = values[f.key] !== undefined ? values[f.key] : f.default;
@@ -40,6 +43,10 @@ export function buildForm(schema, values = {}, opts = {}) {
       if (!f.showIf) continue;
       const vis = Object.entries(f.showIf).every(([k, want]) => (Array.isArray(want) ? want.includes(cur[k]) : (cur[k] ?? false) === want));
       wrap.classList.toggle('hidden', !vis);
+    }
+    for (const { f, el: sec } of sections) {
+      const vis = Object.entries(f.showIf).every(([k, want]) => (Array.isArray(want) ? want.includes(cur[k]) : (cur[k] ?? false) === want));
+      sec.style.display = vis ? '' : 'none';
     }
   };
   el.addEventListener('input', updateVisibility);

@@ -154,6 +154,31 @@ For tighter security, run a socket proxy (e.g. `tecnativa/docker-socket-proxy` w
 
 **Wake-on-LAN:** broadcasts don't leave Docker's bridge network. Add `network_mode: host` to the service (and remove its `ports:` section; the app then listens on 28417 directly).
 
+### Steam widget
+
+A single **Steam** widget (search “steam” in the widget picker). Pick a **View**:
+
+| View | What it shows | Needs |
+|---|---|---|
+| 👤 Profile card | Online / in-game status, Steam level and XP, games owned, total hours, years on Steam, most played, VAC/game bans, recently played. Add extra accounts for family or friends. | API key + Steam ID |
+| 📚 Library | Games, hours, % played, “pile of shame”, Steam Deck hours, **library value** (like SteamDB's calculator). Sort and filter, list or art grid, optional ▶ Play buttons. | API key + Steam ID |
+| 🕒 Recently played | Last two weeks' playtime per game | API key + Steam ID |
+| 👥 Friends | Who's online and in which game, plus a “friends are playing” summary | API key + Steam ID |
+| 🏆 Achievements | Progress, latest unlocks, rarest ones you have, easiest still to get (with global %), hidden ones kept spoiler-free | API key + Steam ID |
+| 📈 Game tracker | **SteamDB-style:** players now, 24 h / 30 day / all-time peaks, a player-count chart (24 h to 6 months), price with discount and lowest price seen, reviews, Metacritic, release/developer/platforms, news | nothing |
+| 👀 Watch list | Several games side by side: players, 24 h trend, peak, price, lowest seen, reviews | nothing |
+| 🔥 Top charts | Steam's most-played games with rank changes and live player counts | nothing |
+| 🛒 Store | Specials, top sellers, new releases, coming soon (filter by minimum discount) | nothing |
+| 💝 Wishlist | Your wishlist with sale prices, sorted by biggest discount. Can show only games on sale. | Steam ID (wishlist must be public) |
+| 📰 News | Patch notes and news for chosen games, or for whatever you've been playing | nothing (or Steam ID) |
+| 💰 Market | Community-market prices for items you list, plus the total value of what you own | nothing |
+
+- **API key:** free at steamcommunity.com/dev/apikey (any domain name works). It stays on the server.
+- **Steam ID:** paste your profile link, the 17-digit ID, or your custom URL name. For library, playtime and achievements, set the profile's **Game details** to Public in Steam's privacy settings.
+- **Games:** type a name (“hades”), an App ID (1145360), or paste the store link.
+- **History:** Steam doesn't publish player-count or price history, so Portico records its own. Every game in a tracker or watch list is checked every 10 minutes, even when nobody has the dashboard open. History is kept for 6 months. Charts start filling in from the moment you add a game.
+- **Clicks:** clicking a game can open the store page, the Steam app or SteamDB.
+
 ### Image / photo frame widget
 
 Show one picture, a slideshow, a gallery grid or a mosaic collage.
