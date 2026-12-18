@@ -80,6 +80,7 @@ function control(f, v, opts) {
     return { el: ta, get: () => ta.value, set: (x) => (ta.value = x ?? '') };
   }
   if (t === 'location') return locationControl(f, v);
+  if (t === 'image') return imageControl(f, v);
   if (t === 'number') {
     const i = h('input', { type: 'number', placeholder: f.placeholder || '', step: f.step ?? 'any', min: f.min, max: f.max });
     i.value = v ?? '';
@@ -192,4 +193,49 @@ export function flattenPaths(obj, prefix = '', out = [], depth = 0) {
     for (const [k, v] of Object.entries(obj)) flattenPaths(v, prefix ? `${prefix}.${k}` : k, out, depth + 1);
   } else out.push([prefix, obj]);
   return out;
+}
+
+// "image" field: a URL, or an uploaded file (stored as "upload:<name>"). Paste a URL, click Upload, or drop a file.
+async function uploadImage(file) {
+  const res = await fetch('/api/uploads', { method: 'POST', headers: { 'X-Portico': '1', 'Content-Type': file.type || 'application/octet-stream' }, body: file, credentials: 'same-origin' });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || `Upload failed (HTTP ${res.status})`);
+  return `upload:${j.file}`;
+}
+function imageControl(f, v) {
+  let value = v || '';
+  let localPreview = null;
+  const thumb = h('div', { class: 'img-thumb' });
+  const input = h('input', { type: 'text', placeholder: f.placeholder || 'https://… image URL, or upload →' });
+  const status = h('span', { class: 'small muted' });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+  const draw = () => {
+    input.value = value.startsWith('upload:') ? '' : value;
+    input.placeholder = value.startsWith('upload:') ? '✓ Uploaded image (paste a URL to replace it)' : f.placeholder || 'https://… image URL, or upload →';
+    const src = localPreview || (/^https?:\/\//i.test(value) ? value : null);
+    thumb.replaceChildren(src ? h('img', { src, alt: '', onerror: (e) => e.target.replaceWith(document.createTextNode('?')) }) : document.createTextNode(value ? '🖼️' : '＋'));
+  };
+  const send = async (fl) => {
+    if (!fl) return;
+    status.textContent = 'Uploading…';
+    try {
+      value = await uploadImage(fl);
+      localPreview = URL.createObjectURL(fl);
+      status.textContent = '';
+      draw();
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (e) {
+      status.textContent = `✗ ${e.message}`;
+    }
+  };
+  input.addEventListener('input', () => { value = input.value.trim(); localPreview = null; draw(); });
+  file.addEventListener('change', () => send(file.files[0]));
+  const el = h('div', { class: 'img-input' }, thumb, input,
+    h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, '⬆ Upload'), file, status);
+  el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drop'));
+  el.addEventListener('drop', (e) => { e.preventDefault(); el.classList.remove('drop'); send(e.dataTransfer.files[0]); });
+  thumb.addEventListener('click', () => file.click());
+  draw();
+  return { el, get: () => value, set: (x) => { value = x || ''; localPreview = null; draw(); } };
 }

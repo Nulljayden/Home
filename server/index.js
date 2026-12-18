@@ -14,6 +14,7 @@ import { getWidgetData, clearWidgetCache, testWidget, runAction, runStream } fro
 import { getAppsForUser, clearAppCache, testSource } from './apps.js';
 import * as updater from './updater.js';
 import { geocode } from './geocode.js';
+import { saveUpload, cleanUploads, MAX_UPLOAD } from './uploads.js';
 
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 await loadRegistry();
@@ -545,6 +546,20 @@ app.post('/api/app-sources/test', requireAdmin, a(async (req, res) => {
   const t = appSourceTypes.get(existing?.type || req.body.type) || fail(400, 'Unknown source type');
   res.json(await testSource(t, mergeSecrets(obj(req.body.config), J(existing?.config), t.schema), req.user));
 }));
+
+// Image uploads from the widget editor (raw image bytes in the body).
+app.post('/api/uploads', requireUser, express.raw({ type: () => true, limit: MAX_UPLOAD }), (req, res) => {
+  if (req.user.role === 'viewer') fail(403, 'Viewers can’t upload images');
+  try {
+    res.json({ file: saveUpload(req.body) });
+  } catch (e) {
+    fail(400, e.message);
+  }
+});
+{
+  const n = cleanUploads(q.all('SELECT config FROM widgets').map((r) => r.config).join('\n'));
+  if (n) console.log(`Removed ${n} unused uploaded image(s)`);
+}
 
 // City search for location fields (weather etc.)
 app.get('/api/geocode', requireUser, a(async (req, res) => {

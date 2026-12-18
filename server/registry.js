@@ -108,7 +108,7 @@ const origin = (u) => {
 function origins(config = {}, schema = []) {
   const set = new Set();
   for (const f of schema) {
-    if (f.type === 'url' && config[f.key]) set.add(origin(config[f.key]));
+    if ((f.type === 'url' || f.type === 'image') && config[f.key] && /^[a-z][a-z0-9+.-]*:\/\//i.test(config[f.key])) set.add(origin(config[f.key]));
     if (f.type === 'list' && Array.isArray(config[f.key])) for (const row of config[f.key]) for (const o of origins(row, f.fields || [])) set.add(o);
   }
   return set;

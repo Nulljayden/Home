@@ -15,6 +15,7 @@ services:
       - "${PORTICO_PORT:-28417}:28417"   # host:container – change the left number to publish on another port
     volumes:
       - portico-data:/data               # database + plugins. Swap for a host path to back it up easily, e.g. /mnt/tank/apps/portico:/data
+      # - /mnt/tank/photos:/media/photos:ro           # uncomment for the Image widget's folder/photo-frame mode
       # - /var/run/docker.sock:/var/run/docker.sock   # uncomment for the Docker containers widget (start/stop/restart)
     # network_mode: host                  # uncomment for Wake-on-LAN (then remove the ports: section above)
     # dns:                                # uncomment if widgets show EAI_AGAIN / ENOTFOUND for local names (.lan, .local, .home)

@@ -145,6 +145,25 @@ For tighter security, run a socket proxy (e.g. `tecnativa/docker-socket-proxy` w
 
 **Wake-on-LAN:** broadcasts don't leave Docker's bridge network. Add `network_mode: host` to the service (and remove its `ports:` section; the app then listens on 28417 directly).
 
+### Image / photo frame widget
+
+Show one picture, a slideshow, a gallery grid or a mosaic collage.
+
+- **Where pictures come from:** paste image URLs, **upload** pictures from the widget editor (click ⬆ Upload or drag a file onto the field; JPG, PNG, GIF, WebP, AVIF, BMP, up to 25 MB, stored in `/data/uploads`), or point it at a **folder** you mount into the container. Folder mode picks up new photos on its own (newest/oldest/name order, sub-folders optional).
+- **Slideshow:** interval, sequential or shuffled, fade / slide / zoom / Ken Burns transitions, arrows, dots, progress bar, pause on hover, swipe on phones.
+- **Look:** fit (cover/contain/stretch…), blurred backdrop behind letterboxed pictures, rounded corners, border, shadow, opacity, zoom, rotate, flip, filter presets (B&W, vintage, warm, cool, dim…) or custom brightness/contrast/saturation/blur, hover zoom.
+- **Captions:** your own text or the file name, top / bottom / below, optional date.
+- **Clicking:** full-screen viewer (arrow keys and swipe), open a link, next picture, or nothing.
+- **Cameras & changing images:** “Reload every N seconds” refreshes a snapshot URL. Turn on **proxy** to load the picture through Portico, with an optional username/password or token that never reaches the browser (good for LAN-only images and camera snapshots).
+
+To use a folder, mount it under `/media` (read-only is fine) and type the sub-folder name in the widget, e.g. `photos`:
+
+```yaml
+    volumes:
+      - portico-data:/data
+      - /mnt/tank/photos:/media/photos:ro
+```
+
 ---
 
 ## API Stats widget, a worked example (TrueNAS)
@@ -222,6 +241,7 @@ You can also use **Manual list** sources, with *Visible to groups* to show diffe
 | `DATA_DIR` | `./data` (`/data` in Docker) | Database and plugins |
 | `TRUST_PROXY` | – | `true` behind a reverse proxy, so client IPs and https detection work |
 | `COOKIE_SECURE` | – | `true` when served over HTTPS |
+| `PORTICO_MEDIA_DIR` | `/media` | Folder the Image widget may read pictures from |
 | `PORTICO_UPDATES` | on | `off` hides in-app updates |
 | `PORTICO_UPDATE_REPO` / `PORTICO_UPDATE_BRANCH` | `Nulljayden/Home` / `main` | where in-app updates come from |
 
