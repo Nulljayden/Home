@@ -4,6 +4,7 @@ A homelab start page and smart-home control panel, built to replace Homarr / Das
 
 - **130+ integrations, searchable**: Plex, Jellyfin, the whole *arr stack, qBittorrent, Pi-hole, AdGuard, UniFi, OPNsense, Proxmox, TrueNAS, Unraid, Uptime Kuma, Immich, Nextcloud, Paperless and many more. **Add widget** has a search bar and category filters; type “dns” or “sonarr” and press Enter.
 - **Device control**: Home Assistant (lights with dimming, switches, locks, covers, climate, media, vacuums, scenes and scripts), Philips Hue, WLED, Shelly, Tasmota, ESPHome, MQTT / Zigbee2MQTT, Docker containers, Wake-on-LAN, webhook buttons, plus pause/resume buttons on download clients and Pi-hole/AdGuard.
+- **Poskill Calendar**: events today, upcoming agenda and packages on the way from your [Poskill Calendar](https://github.com/Nulljayden/Calender) (Add widget → search “Poskill”). Or paste its ICS feed link into the Calendar widget.
 - **Cameras, calendars and news**: camera snapshots or MJPEG (Frigate, HA, any IP cam), ICS calendars (Google/Outlook/iCloud/Nextcloud), RSS/Atom feeds.
 - **Drag-and-drop grid**: move and resize every widget, set the columns, row height and spacing per dashboard.
 - **API stats**: poll any JSON API (TrueNAS, Proxmox, AdGuard, *arr, Jellyfin…) and show values, with history sparklines. A **Test** button lists every value the API returns so you can click one to add it, with no coding needed.
@@ -107,6 +108,7 @@ Every integration has a default URL, the right login fields for that service, a 
 | Infrastructure (13) | Proxmox VE, Proxmox Backup Server, TrueNAS, Synology DSM, Unraid, OpenMediaVault, Portainer, Docker summary, Coolify, Komodo, Kopia, Backrest (restic), MinIO |
 | Smart home (10) | Home Assistant – summary, Home Assistant – template, Frigate NVR, OctoPrint, Klipper (Moonraker), Homebridge, evcc, Enphase Envoy, openHAB item, Domoticz |
 | Apps (26) | Nextcloud, Paperless-ngx, Mealie, Tandoor Recipes, Grocy, Homebox, Vikunja, Firefly III, Ghostfolio, Linkding, Karakeep (Hoarder), Miniflux, FreshRSS, Gitea / Forgejo, GitLab, Authentik, Mailcow, Syncthing, n8n, BookStack, Wiki.js, Gotify, ntfy, Vaultwarden, Calibre-Web, Pterodactyl / Pelican |
+| Poskill (2) | Poskill Calendar (events today, upcoming agenda), Poskill Packages (Amazon/eBay/UPS/USPS/FedEx… packages on the way, with tracking links) |
 | Web & public data (9) | GitHub repository, Docker Hub image, Crypto price (CoinGecko), Exchange rate, Minecraft server, npm package, Air quality, Sunrise & sunset, Stock quote |
 | Built-in widgets | Clock, Weather, Search bar, Bookmarks, Notes, Embed page, App launcher, Calendar (ICS), RSS / news, Free games & game deals (Epic + Steam), Service status, Host stats, **API stats** (any JSON API, for anything not listed) |
 
