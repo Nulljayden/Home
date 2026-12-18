@@ -101,6 +101,10 @@ app.put('/api/me', requireUser, a(async (req, res) => {
   const b = req.body;
   if (b.displayName !== undefined) q.run('UPDATE users SET display_name = ? WHERE id = ?', str(b.displayName, 80), u.id);
   if (b.email !== undefined) q.run('UPDATE users SET email = ? WHERE id = ?', str(b.email, 120), u.id);
+  if (b.prefs && typeof b.prefs === 'object' && b.prefs.tabs !== undefined) {
+    // per-user tab display for shared dashboards: { [dashboardId]: 'icon' | 'hidden' }
+    b.prefs.tabs = Object.fromEntries(Object.entries(obj(b.prefs.tabs)).filter(([k, v]) => /^\d+$/.test(k) && ['icon', 'hidden'].includes(v)).slice(0, 500));
+  }
   if (b.prefs !== undefined) q.run('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify({ ...J(u.prefs), ...obj(b.prefs) }), u.id);
   if (b.newPassword !== undefined) {
     if (u.password_hash && !auth.verifyPassword(b.currentPassword, u.password_hash)) fail(400, 'Current password is incorrect');
@@ -266,10 +270,30 @@ app.get('/api/dashboards', (req, res) => {
   const user = req.user;
   const shares = q.all('SELECT * FROM dashboard_shares');
   const groups = user ? userGroupIds(user.id) : [];
+  // Only boards you own or that are shared with you, even for admins. Admins find other people's
+  // boards under Admin → Users → Dashboards (GET /api/users/:id/dashboards).
   const list = q.all('SELECT d.*, COALESCE(u.display_name, u.username) owner FROM dashboards d JOIN users u ON u.id = d.owner_id ORDER BY d.sort, d.id')
-    .map((d) => dashOut(d, levelFor(user, d, shares.filter((s) => s.dashboard_id === d.id), groups), d.owner))
+    .map((d) => dashOut(d, levelFor(user, d, shares.filter((s) => s.dashboard_id === d.id), groups, { asMember: !(req.query.all && user?.role === 'admin') }), d.owner))
     .filter((d) => d.level !== 'none');
   res.json(list);
+});
+
+app.get('/api/users/:id/dashboards', requireAdmin, (req, res) => {
+  const target = q.get('SELECT * FROM users WHERE id = ?', Number(req.params.id)) || fail(404, 'User not found');
+  const shares = q.all('SELECT * FROM dashboard_shares');
+  const groups = userGroupIds(target.id);
+  const rows = q.all('SELECT d.*, COALESCE(u.display_name, u.username) owner, (SELECT COUNT(*) FROM widgets w WHERE w.dashboard_id = d.id) widgets FROM dashboards d JOIN users u ON u.id = d.owner_id ORDER BY d.sort, d.id');
+  const out = { owned: [], shared: [] };
+  for (const d of rows) {
+    const mine = shares.filter((s) => s.dashboard_id === d.id);
+    const item = { ...dashOut(d, 'owner', d.owner), widgets: d.widgets, sharedWith: mine.map((s) => s.principal_type) };
+    if (d.owner_id === target.id) out.owned.push(item);
+    else {
+      const level = levelFor(target, d, mine, groups, { asMember: true });
+      if (level !== 'none') out.shared.push({ ...item, level: target.role === 'admin' ? 'owner' : level });
+    }
+  }
+  res.json(out);
 });
 
 app.post('/api/dashboards', requireCreator, (req, res) => {

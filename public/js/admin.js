@@ -30,23 +30,57 @@ async function usersTab(root, ctx) {
   const [users, groups] = await Promise.all([get('/users'), get('/groups')]);
   const reload = () => { root.replaceChildren(); usersTab(root, ctx); };
   const groupName = (id) => groups.find((g) => g.id === id)?.name;
-  root.append(h('div', { class: 'panel' },
-    h('div', { class: 'row', style: { marginBottom: '.8rem' } }, h('div', { class: 'muted small' }, `${users.length} user(s)`),
-      h('div', { style: { textAlign: 'right' } }, h('button', { class: 'btn primary sm', onclick: () => userEditor(null, groups, reload) }, '＋ Add user'))),
-    h('table', { class: 'tbl' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'User'), h('th', {}, 'Role'), h('th', {}, 'Groups'), h('th', {}, 'Sign-in'), h('th', {}))),
-      h('tbody', {}, users.map((u) => h('tr', {},
+  const search = h('input', { type: 'search', placeholder: '🔎 Find a user…', style: { maxWidth: '16rem' } });
+  const rows = users.map((u) => {
+    const tr = h('tr', {},
         h('td', {}, h('div', {}, u.displayName), h('div', { class: 'muted small' }, `@${u.username}${u.email ? ' · ' + u.email : ''}`)),
         h('td', {}, h('span', { class: 'badge ' + (u.role === 'admin' ? 'admin' : '') }, u.role), u.disabled ? h('span', { class: 'badge off', style: { marginLeft: '.3rem' } }, 'disabled') : null),
         h('td', {}, h('div', { class: 'chips' }, u.groups.map((g) => h('span', { class: 'badge' }, groupName(g))))),
         h('td', { class: 'small muted' }, [u.hasPassword ? 'password' : null, u.sso ? 'SSO' : null].filter(Boolean).join(' + ') || 'proxy'),
         h('td', { class: 'actions' },
+          h('button', { class: 'btn sm', title: 'See and open this person’s dashboards', onclick: () => userDashboards(u) }, '📋 Dashboards'),
           h('button', { class: 'btn sm', onclick: () => userEditor(u, groups, reload) }, 'Edit'),
           u.id !== ctx.state.session.user.id ? h('button', { class: 'btn sm danger', onclick: async () => {
             if (!(await confirmDialog(`Delete user "${u.username}"? Their dashboards will be transferred to you.`))) return;
             await del(`/users/${u.id}`);
             reload();
-          } }, 'Delete') : null)))))));
+          } }, 'Delete') : null));
+    tr.dataset.find = `${u.displayName} ${u.username} ${u.email || ''}`.toLowerCase();
+    return tr;
+  });
+  search.addEventListener('input', () => {
+    const t = search.value.trim().toLowerCase();
+    for (const r of rows) r.hidden = !!t && !r.dataset.find.includes(t);
+  });
+  root.append(h('div', { class: 'panel' },
+    h('div', { class: 'row', style: { marginBottom: '.8rem', alignItems: 'center' } }, search, h('div', { class: 'muted small' }, `${users.length} user(s)`),
+      h('div', { style: { textAlign: 'right' } }, h('button', { class: 'btn primary sm', onclick: () => userEditor(null, groups, reload) }, '＋ Add user'))),
+    h('p', { class: 'muted small', style: { marginTop: 0 } }, 'Other people’s dashboards don’t appear in your top bar. Use 📋 Dashboards to look at someone’s boards.'),
+    h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'User'), h('th', {}, 'Role'), h('th', {}, 'Groups'), h('th', {}, 'Sign-in'), h('th', {}))),
+      h('tbody', {}, rows))));
+}
+
+async function userDashboards(u) {
+  const data = await get(`/users/${u.id}/dashboards`);
+  let m;
+  const item = (d, extra) => h('a', { class: 'ud-item', href: `#/d/${d.id}`, onclick: () => m.close() },
+    h('span', { class: 'ico' }, d.icon ? icon(d.icon) : '📑'),
+    h('div', { style: { flex: 1 } }, h('div', {}, d.name), h('div', { class: 'muted small' }, extra)),
+    h('span', { class: 'muted small' }, 'Open →'));
+  const WHO = { user: 'people', group: 'groups', everyone: 'everyone signed in', public: 'public (no sign-in)' };
+  const shareText = (d) => (d.sharedWith.length ? `shared with ${[...new Set(d.sharedWith)].map((t) => WHO[t] || t).join(', ')}` : 'private');
+  m = modal({
+    title: `📋 ${u.displayName}’s dashboards`,
+    wide: true,
+    body: h('div', {},
+      h('h4', { style: { margin: '0 0 .5rem' } }, `Owned (${data.owned.length})`),
+      data.owned.length ? h('div', { class: 'ud-list' }, data.owned.map((d) => item(d, `${d.widgets} widget(s) · ${shareText(d)}`)))
+        : h('p', { class: 'muted small' }, 'No dashboards of their own.'),
+      h('h4', { style: { margin: '1rem 0 .5rem' } }, `Shared with them (${data.shared.length})`),
+      data.shared.length ? h('div', { class: 'ud-list' }, data.shared.map((d) => item(d, `by ${d.ownerName} · they can ${d.level === 'view' ? 'view' : d.level}`)))
+        : h('p', { class: 'muted small' }, 'Nothing shared with them.')),
+  });
 }
 
 function userEditor(u, groups, done) {
@@ -174,11 +208,11 @@ function sourceEditor(s, type, groups, done) {
 
 // ------------------------------------------------------------------ site settings
 async function siteTab(root, ctx) {
-  const [settings, dashboards] = await Promise.all([get('/settings'), get('/dashboards')]);
+  const [settings, dashboards] = await Promise.all([get('/settings'), get('/dashboards?all=1')]);
   const f = buildForm([
     { key: 'siteTitle', label: 'Site name', type: 'text' },
     { key: 'publicDashboardId', label: 'Public home page (shown to visitors who are not signed in)', type: 'select',
-      options: [['', 'None – show the sign-in page'], ...dashboards.map((d) => [String(d.id), d.name])],
+      options: [['', 'None – show the sign-in page'], ...dashboards.map((d) => [String(d.id), d.ownerId === ctx.state.session.user.id ? d.name : `${d.name} (${d.ownerName})`])],
       help: 'Saving shares that dashboard as “Public” (view only). Remove the public share from its Share dialog to hide it again.' },
   ], { ...settings, publicDashboardId: String(settings.publicDashboardId || '') });
   const theme = buildForm(themeSchema, settings.defaultTheme || {});

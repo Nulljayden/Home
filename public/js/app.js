@@ -92,9 +92,7 @@ async function route() {
 // ------------------------------------------------------------------ shell / top bar
 function renderShell(content, { editBar = null } = {}) {
   const u = user();
-  const tabs = h('nav', { class: 'tabs' }, state.dashboards.map((d) =>
-    h('a', { class: 'tab' + (state.dash?.id === d.id ? ' active' : ''), href: `#/d/${d.id}`, title: d.level === 'owner' ? '' : `Shared by ${d.ownerName} · ${d.level}` },
-      d.icon ? h('span', { class: 'ico' }, icon(d.icon)) : null, d.name)));
+  const tabs = buildTabs();
   const actions = h('div', { class: 'topbar-actions' });
   if (state.dash && can('edit') && content.classList?.contains('page')) {
     actions.append(h('button', { class: 'btn sm' + (state.editing ? ' primary' : ''), onclick: () => setEditing(!state.editing), title: 'Edit layout & widgets' }, state.editing ? '✓ Done' : '✏️ Edit'));
@@ -110,6 +108,74 @@ function renderShell(content, { editBar = null } = {}) {
     h('a', { class: 'brand', href: '#/' }, '🏛️ ', h('span', { class: 'brand-text' }, site().title || 'Portico')),
     tabs, actions);
   $app.replaceChildren(top, editBar || '', content);
+}
+
+// ------------------------------------------------------------------ tabs
+// Dashboards someone else owns (shared with you) can be shown as a full tab, as an icon only, or hidden.
+// This is a personal preference (saved in your profile): it never changes the dashboard itself.
+const TAB_MODES = [['show', '📑 Show tab'], ['icon', '🔹 Icon only'], ['hidden', '🙈 Hide tab']];
+const tabPrefs = () => user()?.prefs?.tabs || {};
+const isShared = (d) => !!user() && d.ownerId !== user().id;
+const tabMode = (d) => (isShared(d) && tabPrefs()[d.id]) || 'show';
+const refreshTabs = () => document.getElementById('tabs')?.replaceWith(buildTabs());
+
+async function setTabMode(d, mode) {
+  const tabs = { ...tabPrefs() };
+  if (mode === 'show') delete tabs[d.id];
+  else tabs[d.id] = mode;
+  state.session.user.prefs = { ...user().prefs, tabs };
+  refreshTabs();
+  try {
+    await put('/me', { prefs: { tabs } });
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+}
+
+function tabMenu(anchor, d) {
+  const cur = tabMode(d);
+  popover(anchor, h('div', {},
+    h('div', { class: 'menu-head' }, h('div', { style: { color: 'var(--text)', fontWeight: 600 } }, d.name), `Shared by ${d.ownerName} · only changes your view`),
+    h('div', { class: 'menu-sep' }),
+    TAB_MODES.map(([m, label]) => h('button', { class: 'menu-item', onclick: () => { closePopover(); setTabMode(d, m); } },
+      label, cur === m ? h('span', { style: { marginLeft: 'auto' } }, '✓') : null)),
+    h('div', { class: 'menu-sep' }),
+    h('a', { class: 'menu-item', href: '#/me', onclick: closePopover }, '⚙️ Manage all tabs…')), { align: 'left' });
+}
+
+function hiddenMenu(anchor, hidden) {
+  popover(anchor, h('div', {},
+    h('div', { class: 'menu-head' }, 'Hidden tabs'),
+    hidden.map((d) => h('div', { class: 'row', style: { alignItems: 'center', gap: '.3rem' } },
+      h('a', { class: 'menu-item', href: `#/d/${d.id}`, onclick: closePopover, style: { flex: 1 } },
+        d.icon ? h('span', { class: 'ico' }, icon(d.icon)) : '📑', d.name),
+      h('button', { class: 'btn sm', title: 'Show this tab again', onclick: () => { closePopover(); setTabMode(d, 'show'); } }, 'Show')))), { align: 'left' });
+}
+
+function buildTabs() {
+  const nav = h('nav', { class: 'tabs', id: 'tabs' });
+  const hidden = [];
+  for (const d of state.dashboards) {
+    const mode = tabMode(d);
+    const active = state.dash?.id === d.id;
+    if (mode === 'hidden' && !active) { hidden.push(d); continue; }
+    const shared = isShared(d);
+    const small = mode === 'icon';
+    const title = [small ? d.name : '', shared ? `Shared by ${d.ownerName} · ${d.level}` : '', shared ? 'Right-click to show as an icon or hide' : ''].filter(Boolean).join('\n');
+    const a = h('a', { class: 'tab' + (active ? ' active' : '') + (small ? ' icon-only' : '') + (mode === 'hidden' ? ' peek' : ''), href: `#/d/${d.id}`, title },
+      d.icon ? h('span', { class: 'ico' }, icon(d.icon)) : small ? h('span', { class: 'tab-letter' }, (d.name || '?')[0].toUpperCase()) : null,
+      small ? null : d.name,
+      shared && active ? h('span', { class: 'tab-opt', title: 'Tab options (only for you)', onclick: (e) => { e.preventDefault(); e.stopPropagation(); tabMenu(a, d); } }, '⋮') : null);
+    if (shared) a.addEventListener('contextmenu', (e) => { e.preventDefault(); tabMenu(a, d); });
+    nav.append(a);
+  }
+  // An admin looking at someone else's dashboard (opened from Admin → Users) gets a temporary tab.
+  if (state.dash && user() && !state.dashboards.some((d) => d.id === state.dash.id)) {
+    nav.append(h('a', { class: 'tab active visiting', href: `#/d/${state.dash.id}`, title: `${state.dash.ownerName}'s dashboard – you're viewing it as an admin. It isn't one of your tabs.` },
+      '👁 ', `${state.dash.ownerName}: ${state.dash.name}`));
+  }
+  if (hidden.length) nav.append(h('button', { class: 'tab more', title: `${hidden.length} hidden tab(s)`, onclick: (e) => hiddenMenu(e.currentTarget, hidden) }, `⋯ ${hidden.length}`));
+  return nav;
 }
 
 function openUserMenu(anchor) {
@@ -660,6 +726,24 @@ async function shareDialog() {
 }
 
 // ------------------------------------------------------------------ profile
+function sharedTabsPanel() {
+  const shared = state.dashboards.filter(isShared);
+  if (!shared.length) return [];
+  return [
+    h('h2', {}, '📑 Shared dashboard tabs'),
+    h('div', { class: 'panel' },
+      h('p', { class: 'muted small', style: { marginTop: 0 } }, 'Choose how dashboards other people shared with you appear in your top bar. This only changes what you see; the dashboard and everyone else’s view stay the same. Hidden ones are under the ⋯ button at the end of the tabs.'),
+      h('table', { class: 'tbl' }, h('tbody', {}, shared.map((d) => {
+        const sel = h('select', { onchange: () => setTabMode(d, sel.value) }, TAB_MODES.map(([m, l]) => h('option', { value: m }, l)));
+        sel.value = tabMode(d);
+        return h('tr', {},
+          h('td', {}, h('a', { href: `#/d/${d.id}` }, d.name)),
+          h('td', { class: 'muted small' }, `by ${d.ownerName} · ${d.level}`),
+          h('td', { style: { width: '12rem' } }, sel));
+      })))),
+  ];
+}
+
 function renderProfile() {
   state.dash = null;
   const u = user();
@@ -684,6 +768,7 @@ function renderProfile() {
         await refreshSession();
         toast('Profile saved', 'ok');
       } }, 'Save profile'))),
+    ...sharedTabsPanel(),
     h('h2', {}, '🎨 Your theme'),
     h('div', { class: 'panel' },
       h('p', { class: 'muted small', style: { marginTop: 0 } }, 'Applies to every dashboard that doesn’t set its own theme. Changes preview live.'),

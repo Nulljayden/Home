@@ -89,6 +89,15 @@ Press **/** anywhere to jump to the search bar widget.
 Share targets: a **user**, a **group**, **everyone** (anyone signed in), or **public** (no login, view only).
 To make a public dashboard the landing page for logged-out visitors, share it as Public. Then pick it in **Admin → Site → Public home page**.
 
+**Your tabs, your boards.** The top bar shows only dashboards you own and ones shared with you. That's true for admins too. Admins look at someone else's boards under **Admin → Users → 📋 Dashboards** (there's a search box to find the person). Opening one shows a temporary 👁 tab while you're on it.
+
+**Tidying shared tabs (per person).** If someone shares a dashboard with you, you choose how it appears in *your* top bar:
+- **Show tab:** the normal full tab.
+- **Icon only:** just the icon.
+- **Hide tab:** it moves under the **⋯** button at the end of the tabs.
+
+To change it, right-click the tab, or click its **⋮** while it's open, or go to **Profile → Shared dashboard tabs**. This only changes your own view. The dashboard itself and everyone else's tabs stay the same.
+
 **Secrets** (API tokens and passwords in widgets and app sources) are kept on the server only. Browsers, including those of people who can edit, see only a placeholder. Exports strip them. If someone changes a widget's URL to a different host, the saved secret is dropped and has to be typed in again. This stops an editor from redirecting your token to a server they control.
 
 ---

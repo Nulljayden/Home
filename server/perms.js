@@ -10,8 +10,11 @@ export const atLeast = (level, need) => RANK[level] >= RANK[need];
 export const userGroupIds = (userId) =>
   q.all('SELECT group_id FROM group_members WHERE user_id = ?', userId).map((r) => r.group_id);
 
-export function levelFor(user, dash, shares, groupIds) {
-  if (user && (user.role === 'admin' || dash.owner_id === user.id)) return 'owner';
+// asMember: ignore the admin override, i.e. "what would this person get as an ordinary user?"
+// Used to decide which dashboards appear as tabs, so admins don't get everyone's boards in their top bar.
+export function levelFor(user, dash, shares, groupIds, { asMember = false } = {}) {
+  if (user && dash.owner_id === user.id) return 'owner';
+  if (user && user.role === 'admin' && !asMember) return 'owner';
   shares ??= q.all('SELECT * FROM dashboard_shares WHERE dashboard_id = ?', dash.id);
   groupIds ??= user ? userGroupIds(user.id) : [];
   let best = 'none';
@@ -30,5 +33,6 @@ export function levelFor(user, dash, shares, groupIds) {
     if (match && RANK[level] > RANK[best]) best = level;
   }
   if (user?.role === 'viewer' && RANK[best] > RANK.view) best = 'view';
+  if (asMember && user?.role === 'admin' && best !== 'none') return 'owner';
   return best;
 }

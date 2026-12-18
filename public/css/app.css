@@ -264,3 +264,15 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .img-input input[type=text] { flex: 1; min-width: 0; }
 .img-thumb { width: 2.4rem; height: 2.4rem; flex: none; border: 1px solid var(--border); border-radius: 6px; display: grid; place-items: center; overflow: hidden; cursor: pointer; color: var(--muted); }
 .img-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+/* tabs: per-user display of shared dashboards */
+.tab.icon-only { padding: .4rem .55rem; }
+.tab-letter { width: 20px; height: 20px; border-radius: 6px; display: inline-grid; place-items: center; font-size: .75rem; font-weight: 700; background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
+.tab.peek { opacity: .75; font-style: italic; }
+.tab.visiting { border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); }
+.tab.more { border: 0; background: transparent; cursor: pointer; font: inherit; font-size: .9rem; }
+.tab-opt { margin-left: .1rem; padding: 0 .2rem; border-radius: 4px; opacity: .6; cursor: pointer; }
+.tab-opt:hover { opacity: 1; background: color-mix(in srgb, var(--text) 12%, transparent); }
+.ud-list { display: grid; gap: .4rem; }
+.ud-item { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: 8px; background: color-mix(in srgb, var(--text) 5%, transparent); text-decoration: none; color: inherit; }
+.ud-item:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
