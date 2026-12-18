@@ -32,7 +32,16 @@ export default {
       return res.status(502).type('text').send(`Camera unreachable: ${e.message}`);
     }
     if (!r.ok || !r.body) return res.status(502).type('text').send(`Camera returned HTTP ${r.status}`);
-    res.setHeader('Content-Type', r.headers.get('content-type') || 'image/jpeg');
+    // Only pass through pictures and MJPEG. Anything else (HTML, JavaScript, SVG...) would be served from
+    // Portico's own address and could run as Portico – i.e. as whoever is looking at the dashboard.
+    const type = r.headers.get('content-type') || 'image/jpeg';
+    if (!/^(image\/(?!svg)[\w.+-]+|multipart\/x-mixed-replace)\b/i.test(type)) {
+      r.body.cancel?.().catch?.(() => {});
+      return res.status(502).type('text').send(`Not a camera image (${type})`);
+    }
+    res.setHeader('Content-Type', type);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', 'no-store');
     const node = Readable.fromWeb(r.body);
     req.on('close', () => node.destroy());

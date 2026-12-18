@@ -70,11 +70,20 @@ export function publicUser(u) {
 
 export function findOrCreateExternalUser({ username, email, displayName, role = 'user', sub }) {
   let u = sub ? q.get('SELECT * FROM users WHERE sso_sub = ?', sub) : null;
-  u ??= q.get('SELECT * FROM users WHERE username = ?', username);
-  if (u) {
-    if (sub && !u.sso_sub) q.run('UPDATE users SET sso_sub = ? WHERE id = ?', sub, u.id);
-    return q.get('SELECT * FROM users WHERE id = ?', u.id);
+  if (!u) {
+    const byName = q.get('SELECT * FROM users WHERE username = ?', username);
+    if (byName && sub) {
+      // An SSO login whose username matches an existing Portico account that isn't linked to this identity.
+      // Linking it automatically would let anyone who can pick that username at the identity provider
+      // (self sign-up, renaming themselves) take over the account – e.g. the local admin.
+      if (byName.sso_sub || process.env.OIDC_LINK_BY_USERNAME !== 'true') {
+        fail(409, `A Portico account named "${username}" already exists and isn't linked to your SSO login. Ask an administrator.`);
+      }
+      q.run('UPDATE users SET sso_sub = ? WHERE id = ?', sub, byName.id);
+    }
+    u = byName && q.get('SELECT * FROM users WHERE id = ?', byName.id);
   }
+  if (u) return u;
   const r = q.run(
     'INSERT INTO users(username, display_name, email, role, sso_sub, created_at) VALUES(?,?,?,?,?,?)',
     username, displayName || username, email || null, role, sub || null, now(),
@@ -109,15 +118,24 @@ export const requireAdmin = (req, res, next) =>
 export const requireCreator = (req, res, next) =>
   req.user && req.user.role !== 'viewer' ? next() : res.status(403).json({ error: 'Your account is read-only' });
 
-// Very small brute-force guard for the login form.
+// Very small brute-force guard for the login form: per client IP, and per username, because the
+// IP can be faked (X-Forwarded-For) when TRUST_PROXY is on, or rotated through a VPN.
 const attempts = new Map();
-export function loginGuard(ip) {
-  const a = attempts.get(ip);
-  if (a && a.count >= 10 && Date.now() - a.first < 15 * 60 * 1000) fail(429, 'Too many failed attempts, try again in 15 minutes');
+const WINDOW = 15 * 60 * 1000;
+const keys = (ip, username) => [`ip:${ip}`, `user:${String(username || '').toLowerCase()}`];
+export function loginGuard(ip, username) {
+  const t = Date.now();
+  if (attempts.size > 10000) for (const [k, v] of attempts) if (t - v.first > WINDOW) attempts.delete(k);
+  for (const k of keys(ip, username)) {
+    const a = attempts.get(k);
+    if (a && a.count >= 10 && t - a.first < WINDOW) fail(429, 'Too many failed attempts, try again in 15 minutes');
+  }
 }
-export function loginFailed(ip) {
-  const a = attempts.get(ip);
-  if (!a || Date.now() - a.first > 15 * 60 * 1000) attempts.set(ip, { count: 1, first: Date.now() });
-  else a.count++;
+export function loginFailed(ip, username) {
+  for (const k of keys(ip, username)) {
+    const a = attempts.get(k);
+    if (!a || Date.now() - a.first > WINDOW) attempts.set(k, { count: 1, first: Date.now() });
+    else a.count++;
+  }
 }
-export const loginOk = (ip) => attempts.delete(ip);
+export const loginOk = (ip, username) => keys(ip, username).forEach((k) => attempts.delete(k));

@@ -84,10 +84,15 @@ export async function callback(req, res) {
 
   const existing = q.get('SELECT * FROM users WHERE sso_sub = ? OR username = ?', info.sub, username);
   if (!existing && !cfg.autoCreate) return back('No account exists for you here. Ask an administrator.');
-  let user = findOrCreateExternalUser({
-    username, email: info.email, displayName: info.name, sub: info.sub,
-    role: isAdmin ? 'admin' : cfg.defaultRole,
-  });
+  let user;
+  try {
+    user = findOrCreateExternalUser({
+      username, email: info.email, displayName: info.name, sub: info.sub,
+      role: isAdmin ? 'admin' : cfg.defaultRole,
+    });
+  } catch (e) {
+    return back(e.message);
+  }
   if (user.disabled) return back('Your account is disabled');
   if (isAdmin && user.role !== 'admin') q.run("UPDATE users SET role = 'admin' WHERE id = ?", user.id);
 

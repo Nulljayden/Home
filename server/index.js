@@ -78,13 +78,14 @@ app.post('/api/setup', a(async (req, res) => {
 
 app.post('/api/login', a(async (req, res) => {
   const ip = req.ip;
-  auth.loginGuard(ip);
-  const u = q.get('SELECT * FROM users WHERE username = ?', str(req.body.username, 64).trim());
+  const name = str(req.body.username, 64).trim();
+  auth.loginGuard(ip, name);
+  const u = q.get('SELECT * FROM users WHERE username = ?', name);
   if (!u || u.disabled || !auth.verifyPassword(req.body.password, u.password_hash)) {
-    auth.loginFailed(ip);
+    auth.loginFailed(ip, name);
     fail(401, 'Invalid username or password');
   }
-  auth.loginOk(ip);
+  auth.loginOk(ip, name);
   auth.createSession(res, u.id);
   res.json({ user: auth.publicUser(u) });
 }));
@@ -115,6 +116,9 @@ app.put('/api/me', requireUser, a(async (req, res) => {
   }
   if (b.prefs !== undefined) q.run('UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify({ ...J(u.prefs), ...obj(b.prefs) }), u.id);
   if (b.newPassword !== undefined) {
+    // An SSO-only account adding a local password would get a login that keeps working after the person
+    // is disabled at the identity provider (or from a stolen session). Only admins may add one.
+    if (!u.password_hash && u.sso_sub && u.role !== 'admin') fail(403, 'Your account signs in with SSO. Ask an administrator if you need a local password.');
     if (u.password_hash && !auth.verifyPassword(b.currentPassword, u.password_hash)) fail(400, 'Current password is incorrect');
     auth.checkPasswordStrength(b.newPassword);
     q.run('UPDATE users SET password_hash = ? WHERE id = ?', auth.hashPassword(b.newPassword), u.id);
@@ -544,7 +548,10 @@ app.post('/api/widgets/test', requireCreator, a(async (req, res) => {
   if (!t.fetch) fail(400, 'This widget does not fetch data');
   let stored = {};
   if (req.body.widgetId) stored = J(loadWidget(req, req.body.widgetId, 'edit').w.config);
-  res.json(await testWidget(t, mergeSecrets(obj(req.body.config), stored, schemaOf(t, obj(req.body.config))), req.user));
+  const result = await testWidget(t, mergeSecrets(obj(req.body.config), stored, schemaOf(t, obj(req.body.config))), req.user);
+  // The raw response body would let any user read whole pages from servers on your LAN through Portico.
+  if (req.user.role !== 'admin' && result.data && typeof result.data === 'object') delete result.data.raw;
+  res.json(result);
 }));
 
 // ---------------------------------------------------------------- app launcher / SSO applications
