@@ -24,6 +24,13 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? true : process.env.TRUST_PROXY);
 app.use(express.json({ limit: '5mb' }));
+// Only Portico's own script files may run: blocks injected inline scripts and javascript: URLs
+// (e.g. a widget URL set to "javascript:…") even if one slips past the client-side checks.
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', "script-src 'self'; object-src 'none'; base-uri 'self'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  next();
+});
 app.use(auth.loadUser);
 
 // CSRF protection: state-changing API calls must carry a custom header (browsers won't send it cross-site).
@@ -408,6 +415,7 @@ app.get('/api/dashboards/:id/export', requireUser, (req, res) => {
 app.post('/api/dashboards/import', requireCreator, (req, res) => {
   const b = req.body;
   if (b?.portico !== 1 || !Array.isArray(b.widgets)) fail(400, 'Not a Portico dashboard export');
+  for (const w of b.widgets) assertNoScriptUrls(w?.config);
   const id = tx(() => {
     const r = q.run(
       'INSERT INTO dashboards(owner_id, name, icon, theme, settings, sort, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)',
@@ -435,7 +443,16 @@ app.get('/w/:type/:file', (req, res) => {
   res.sendFile(path.join(t.dir, req.params.file), { headers: { 'Cache-Control': 'no-cache' } });
 });
 
+// Refuse script URLs anywhere in a widget's config (including list rows like bookmarks).
+const scriptUrl = (s) => /^(javascript|vbscript):/i.test(String(s).replace(/[\u0000-\u0020\u007f]/g, ''));
+function assertNoScriptUrls(v, depth = 0) {
+  if (depth > 20) return;
+  if (typeof v === 'string') { if (scriptUrl(v)) fail(400, 'javascript: and vbscript: links are not allowed'); return; }
+  if (v && typeof v === 'object') for (const x of Object.values(v)) assertNoScriptUrls(x, depth + 1);
+}
+
 function cleanWidgetBody(b, t, stored = {}) {
+  assertNoScriptUrls(b.config);
   return {
     title: str(b.title, 120),
     style: JSON.stringify(obj(b.style)),

@@ -5,7 +5,8 @@ export function render(el, { config, h }) {
   el.append(frame);
   const mins = Number(config.reload) || 0;
   if (mins > 0) {
-    const iv = setInterval(() => { frame.src = config.url; }, mins * 60000);
+    const src = frame.getAttribute('src'); // already checked by h()
+    const iv = setInterval(() => { frame.src = src; }, mins * 60000);
     return () => clearInterval(iv);
   }
 }

@@ -1,9 +1,24 @@
 // Small DOM + UI helper library shared by the app and by widget client code.
 
+// Attributes that load or navigate to a URL. A "javascript:" (or similar) URL in any of them runs code
+// as Portico itself – with the viewer's session – so user-supplied URLs must never reach them unchecked.
+const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'data', 'poster', 'xlink:href']);
+// Browsers ignore tabs/newlines/control characters inside a URL scheme ("java\tscript:"), so strip them before checking.
+const schemeOf = (u) => (String(u).replace(/[\u0000-\u0020\u007f]/g, '').match(/^([a-z][a-z0-9+.-]*):/i)?.[1] || '').toLowerCase();
+export function safeUrl(u) {
+  if (u == null) return u;
+  const scheme = schemeOf(u);
+  if (scheme === 'javascript' || scheme === 'vbscript') return 'about:blank';
+  if (scheme === 'data' && !/^\s*data:image\/(png|jpe?g|gif|webp|avif|bmp);/i.test(String(u))) return 'about:blank';
+  return u;
+}
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
+  for (let [k, v] of Object.entries(attrs || {})) {
     if (v == null || v === false) continue;
+    if (URL_ATTRS.has(k.toLowerCase()) && typeof v === 'string') v = safeUrl(v);
+    if (k.toLowerCase().startsWith('on') && typeof v !== 'function') continue; // never inline-handler strings
     if (k === 'class') el.className = v;
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
@@ -35,8 +50,8 @@ export function iconUrl(spec) {
 // "nas.local:5000" or "192.168.1.5" typed without http:// would otherwise open as a page inside Portico ("Cannot GET /…").
 export function linkUrl(u) {
   const s = String(u ?? '').trim();
-  if (!s || s.startsWith('/') || s.startsWith('#') || s.includes('://')) return s;
-  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s)) return s; // mailto:, tel:, ...
+  if (!s || s.startsWith('/') || s.startsWith('#') || s.includes('://')) return safeUrl(s);
+  if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s)) return safeUrl(s); // mailto:, tel:, ...
   return 'http://' + s;
 }
 
